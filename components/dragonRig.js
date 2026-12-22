@@ -89,6 +89,25 @@ export function rigDragon(source) {
   const across = new THREE.Vector3(), axes = new THREE.Matrix4(), faceIn = new THREE.Quaternion();
   faceIn.setFromRotationMatrix(axes.makeBasis(side.crossVectors(UP, FACE).clone(), UP, FACE)).invert();
   let travel = 0;
+  // Fire pushes the dragon the opposite way (Newton's third law). The head sits on a damped spring:
+  // it draws back to load, lunges as it lets go, is driven back by the thrust, then swings back and settles.
+  // Every push is passed down the body to the tail, weaker and later.
+  const recoil = new Float32Array(count);
+  let stance = null, since = 0, kick = 0, speed = 0, rear = 0;
+  function push(dt) {
+    since += dt;
+    const thrust = 0.3 + 0.035 * Math.sin(since * 31) + 0.025 * Math.sin(since * 47);
+    const goal = stance === 'ready' ? 0.17 * smooth(0, 0.7, since) : stance === 'fire' ? (since < 0.1 ? -0.12 : thrust) : 0;
+    const tilt = stance === 'ready' ? 0.34 * smooth(0, 0.7, since) : stance === 'fire' ? 0.1 + 0.02 * Math.sin(since * 38) : 0;
+    for (let left = dt; left > 0; left -= 0.012) {
+      const h = Math.min(left, 0.012);
+      speed += ((goal - kick) * 85 - speed * 8) * h;
+      kick += speed * h;
+      recoil[0] = kick;
+      for (let i = count - 1; i > 0; i--) recoil[i] += (recoil[i - 1] * 0.975 - recoil[i]) * Math.min(1, h * 78);
+    }
+    rear += (tilt - rear) * (1 - Math.exp(-dt * (stance === 'fire' ? 16 : 6)));
+  }
   let phase = 0.6, energy = 0, placed = false, lookX = 0, lookY = 0;
 
   return {
@@ -96,6 +115,8 @@ export function rigDragon(source) {
     ripple() { if (ripples.length < 4) ripples.push(0); energy = Math.min(1.5, energy + 0.8); },
     push(amount) { energy = Math.min(1.5, energy + amount); },
     length: spine.length,
+    // 'ready' to draw back and load, 'fire' while the flames push, null to recover
+    brace(next) { if (next !== stance) { stance = next; since = 0; } },
     // Mouth position and direction, in the dragon's own space
     mouth(at, toward) {
       toHead.multiplyMatrices(bones[0].matrixWorld, inverses[0]);
@@ -105,7 +126,9 @@ export function rigDragon(source) {
     // Slides along a closed track, belly to the word and spikes outward
     coil(dt, track) {
       energy *= Math.exp(-dt * 1.4);
-      travel = (travel + dt * (0.55 + energy * 0.7)) % track.total;
+      push(dt);
+      travel = (travel + dt * (stance ? 0.12 : 0.55 + energy * 0.7)) % track.total;
+      const head = travel - kick * 1.8; // pushed back along its own path
       ripples.length = 0;
       placed = false; // the flying pose starts fresh afterwards
       object.scale.setScalar(1);
@@ -117,18 +140,19 @@ export function rigDragon(source) {
       const heading = (d, out) => on(d + 0.05, out).sub(on(d - 0.05, across)).normalize();
       const outward = (p, dir, out) => out.set(0, p.y, p.z).addScaledVector(dir, -(p.y * dir.y + p.z * dir.z)).normalize();
       const neck = Math.ceil(SKULL / step);
-      on(travel, points[neck]);
-      heading(travel, fly);
+      on(head, points[neck]);
+      heading(head, fly);
       outward(points[neck], fly, aim);
       side.crossVectors(aim, fly);
       look.setFromRotationMatrix(axes.makeBasis(side, aim, fly)).multiply(faceIn);
+      look.multiply(nod.setFromAxisAngle(SIDE, -rear * 0.7));
       for (let i = neck; i >= 0; i--) {
         dirs[i].copy(rest[i].dir).applyQuaternion(look);
         backs[i].copy(rest[i].back).applyQuaternion(look);
         if (i < neck) points[i].copy(points[i + 1]).addScaledVector(dirs[i], -step / 2).addScaledVector(dirs[i + 1], -step / 2);
       }
       for (let i = neck + 1; i < count; i++) {
-        const d = travel - (i - neck) * step;
+        const d = travel - recoil[i] * 1.8 - (i - neck) * step;
         on(d, points[i]);
         heading(d, dirs[i]).negate();
         outward(points[i], dirs[i], backs[i]);
@@ -144,6 +168,7 @@ export function rigDragon(source) {
       phase += dt * (1.25 + energy * 2.6);
       for (let r = ripples.length - 1; r >= 0; r--) if ((ripples[r] += dt * 3.2) > spine.length + 1) ripples.splice(r, 1);
 
+      push(dt);
       turn[0] = lookX;
       const pass = 1 - Math.exp(-dt * 26);
       for (let i = count - 1; i > 0; i--) turn[i] += (turn[i - 1] - turn[i]) * pass;
@@ -155,7 +180,7 @@ export function rigDragon(source) {
       const trail = -(0.75 + (bend - 1.25) * 1.3) * (1 - focus);
       const sweep = (u) => size * 0.8 * Math.sin(1.7 * u - phase * 0.7 + 0.4);
       look.setFromAxisAngle(UP, lookX * 0.6 + sweep(0) * 0.16)
-        .multiply(nod.setFromAxisAngle(SIDE, lookY * 0.35 + climb(0) * 0.2));
+        .multiply(nod.setFromAxisAngle(SIDE, lookY * 0.35 + climb(0) * 0.2 - rear));
 
       const pos = points[0].set(0, 0, 0);
       let yaw0 = 0, pitch0 = 0;
@@ -191,7 +216,8 @@ export function rigDragon(source) {
       box.getCenter(aim).negate();
       aim.lerp(fly.set(0.08, 0.27, 0.1).sub(pos), focus);
       if (!placed || !dt) { offset.copy(aim); placed = true; } else offset.lerp(aim, 1 - Math.exp(-dt * 1.8));
-      for (let i = 0; i < count; i++) basis(bones[i].matrixWorld, backs[i], dirs[i], aim.copy(points[i]).add(offset));
+      fly.copy(FACE).applyQuaternion(look); // the way the fire goes; the push is the other way
+      for (let i = 0; i < count; i++) basis(bones[i].matrixWorld, backs[i], dirs[i], aim.copy(points[i]).add(offset).addScaledVector(fly, -recoil[i]));
     },
   };
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { studio } from './studio';
 import { rigDragon, coilTrack } from './dragonRig';
 import { createFire } from './dragonFire';
+import { createAsh } from './dragonAsh';
 
 // Site colours for the dragon, by material name: [dark, light] ends of a ramp over the model's own shading
 const TINT = {
@@ -263,7 +264,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
   }
 
   // Fire: aim at a marked word or button near the mouth, breathe, and turn it blue when the flames arrive
-  const flames = createFire(), fire = { on: false, el: null, wait: 2.2, hit: false }, lit = new Map(), used = [];
+  const BLAST = 1.5, flames = createFire(), ash = reduced ? null : createAsh(), fire = { on: false, el: null, wait: 2.2, hit: false }, lit = new Map(), used = [];
   const mouth = new THREE.Vector3(), breath = new THREE.Vector3(), flat = new THREE.Vector3();
   function findMouth() {
     rig.updateWorldMatrix(true, false);
@@ -287,26 +288,34 @@ export function createAvatar(canvas, front, { model, reduced }) {
     }
     return best;
   }
+  // Blue for a while, then the blue layer turns to ash and the original colour shows again
   function burn(el) {
-    el.dataset.lit = '';
+    const wind = fire.x < eye.x ? -1 : 1;
     clearTimeout(lit.get(el));
-    lit.set(el, setTimeout(() => { delete el.dataset.lit; lit.delete(el); }, 2800));
+    ash.stop(el);
+    el.dataset.lit = '';
+    lit.set(el, setTimeout(() => {
+      ash.start(el, wind);
+      delete el.dataset.lit;
+      queue();
+      lit.set(el, setTimeout(() => { ash.stop(el); lit.delete(el); }, ash.seconds * 1000));
+    }, 4200));
   }
   function breathe(dt) {
     fire.wait -= dt;
     if (!fire.on && fire.wait <= 0 && !gone && intro >= 1) {
       const el = target(Math.max(320, Math.min(760, W * 0.6)));
       if (el) {
-        Object.assign(fire, { on: true, el, hit: false, aim: 0.45 });
+        Object.assign(fire, { on: true, el, hit: false, aim: 0.95 });
         used.push(el);
         if (used.length > 3) used.shift();
-        flames.start(1.5);
+        flames.start(BLAST);
       } else fire.wait = 0.4;
     }
     if (!fire.on) return false;
     const b = fire.el.getBoundingClientRect(), u = flames.u;
     fire.x = b.left + b.width / 2; fire.y = b.top + b.height / 2;
-    if ((fire.aim -= dt) > 0) return false; // turn the head first
+    if ((fire.aim -= dt) > 0) return false; // turn the head, draw back and load first
     const live = flames.step(dt), unit = Math.max(150, Math.min(420, mode === 'slot' ? rig.scale.x * dragon.object.scale.x : rig.scale.x * 1.6));
     u.uFrom.value.copy(mouth);
     u.uTo.value.set(fire.x - W / 2, H / 2 - fire.y, 0);
@@ -324,6 +333,17 @@ export function createAvatar(canvas, front, { model, reduced }) {
   const ink = front.getContext('2d');
   let painted = null;
   function wipe() { if (painted) { ink.clearRect(...painted); painted = null; front.style.visibility = 'hidden'; } }
+  function flutter(dt) {
+    const box = ash?.busy && ash.draw(ink, renderer.getPixelRatio(), dt);
+    if (box) stain(box);
+  }
+  function stain([x0, y0, x1, y1]) { // remember what to wipe next time
+    const r = renderer.getPixelRatio();
+    x0 = Math.floor(x0 * r); y0 = Math.floor(y0 * r); x1 = Math.ceil(x1 * r); y1 = Math.ceil(y1 * r);
+    if (painted) { x1 = Math.max(x1, painted[0] + painted[2]); y1 = Math.max(y1, painted[1] + painted[3]); x0 = Math.min(x0, painted[0]); y0 = Math.min(y0, painted[1]); }
+    painted = [x0, y0, x1 - x0, y1 - y0];
+    front.style.visibility = 'visible';
+  }
   function lift([x0, y0, x1, y1], shade) {
     const r = renderer.getPixelRatio();
     x0 = Math.max(0, Math.floor(x0 * r)); y0 = Math.max(0, Math.floor(y0 * r));
@@ -334,12 +354,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
     ink.shadowColor = shade ? 'rgba(0,0,0,.85)' : 'transparent';
     ink.shadowBlur = shade * r; ink.shadowOffsetX = shade * 0.25 * r; ink.shadowOffsetY = shade * 0.5 * r;
     ink.drawImage(canvas, ...area, ...area);
-    if (painted) { // two layers: wipe both next time
-      const right = Math.max(x1, painted[0] + painted[2]), low = Math.max(y1, painted[1] + painted[3]);
-      x0 = Math.min(x0, painted[0]); y0 = Math.min(y0, painted[1]);
-      painted = [x0, y0, right - x0, low - y0];
-    } else painted = area;
-    front.style.visibility = 'visible';
+    stain([x0 / r, y0 / r, x1 / r, y1 / r]);
   }
 
   function pose() {
@@ -374,6 +389,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
       rig.position.set(p.x - W / 2, H / 2 - p.y, 0);
       rig.scale.setScalar(coil ? coil.track.scale : p.size);
       if (coil) { rig.rotation.set(0, 0, 0); yaw = null; } else rig.rotation.set(pitch, yaw, 0);
+      dragon?.brace(!fire.on ? null : fire.aim > 0 ? 'ready' : flames.u.uTime.value < BLAST ? 'fire' : null);
       if (coil) dragon.coil(reduced ? 0 : dt, coil.track);
       else if (dragon) {
         const room = W / p.size, turned = Math.cos(yaw); // less room beside it = a tighter curl
@@ -407,11 +423,12 @@ export function createAvatar(canvas, front, { model, reduced }) {
         renderer.render(flames.scene, camera);
         lift([Math.min(eye.x, vx, fire.x - 190) - m, Math.min(eye.y, vy, fire.y) - m, Math.max(eye.x, vx, fire.x + 190) + m, Math.max(eye.y, vy, fire.y) + m], 0);
       }
+      flutter(dt);
       fade.uSlice.value = coil ? -1 : 0;
       renderer.render(scene, camera);
       canvas.style.visibility = 'visible';
-    } else { canvas.style.visibility = 'hidden'; wipe(); fire.on = false; }
-    if (visible && !reduced) queue();
+    } else { canvas.style.visibility = 'hidden'; wipe(); front.style.opacity = 1; flutter(dt); fire.on = false; }
+    if ((visible || ash?.busy) && !reduced) queue();
   }
   function queue() { if (!raf && alive && !document.hidden) raf = requestAnimationFrame(frame); }
   const onMove = (e) => { if (e.pointerType === 'touch') return; pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; };
@@ -439,7 +456,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
     removeEventListener('pointerdown', onTap);
     removeEventListener('pointermove', onMove);
     document.removeEventListener('visibilitychange', queue);
-    for (const [el, timer] of lit) { clearTimeout(timer); delete el.dataset.lit; }
+    for (const [el, timer] of lit) { clearTimeout(timer); delete el.dataset.lit; ash.stop(el); }
     flames.dispose();
     solid.dispose(); wire.dispose(); solidMat.dispose(); wireMat.dispose();
     renderer.dispose();
