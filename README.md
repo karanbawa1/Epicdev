@@ -14,7 +14,7 @@ Next.js site with a Three.js dragon.
 Text, contact details, services and projects are all in `content/site.js`.
 
 - Screenshots go in `public/work`, e.g. `public/work/javion-home.jpg`, then set `images.home` to `/work/javion-home.jpg`.
-- The 3D dragon is `public/models/dragon.glb`. To replace it, add another model without Draco or Meshopt compression and update `avatarModel`.
+- The 3D dragon is `public/models/dragon.glb`. To replace it, add another model without Draco or Meshopt compression and update `avatarModel`. Then run `node scripts/rig-dragon.mjs public/models/<file>.glb` once so its body can bend. The script only fits models exported from the same dragon builder; any other model shows unbent.
 - The contact form needs a form service address in `formEndpoint` (Formspree works). Until then it tells visitors nothing was sent.
 
 ## Before launch

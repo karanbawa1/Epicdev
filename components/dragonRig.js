@@ -1,0 +1,107 @@
+import * as THREE from 'three';
+
+// Bends the dragon along its spine (added to the model by scripts/rig-dragon.mjs).
+// The head leads with its sculpted neck, then the body flies behind it as a wave that travels to the tail.
+const NECK = [0.3, 0.85]; // where the sculpted neck hands over to the flying body, along the spine
+const UP = new THREE.Vector3(0, 1, 0);
+const SIDE = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2); // the head's right-hand axis, for nodding
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function rigDragon(source) {
+  let spine;
+  const parts = [];
+  source.traverse((o) => { spine ??= o.userData.spine; if (o.isMesh) parts.push(o); });
+  if (!spine) return null;
+
+  const count = spine.rest.length / 9, step = spine.length / (count - 1);
+  const at = (i, k) => new THREE.Vector3().fromArray(spine.rest, i * 9 + k * 3);
+  const basis = (m, back, dir, pos) => {
+    side.crossVectors(dir, back);
+    return m.makeBasis(back, side, dir).setPosition(pos);
+  };
+  const side = new THREE.Vector3();
+  const rest = [], inverses = [], bones = [];
+  for (let i = 0; i < count; i++) {
+    const pos = at(i, 0), dir = at(i, 1).normalize(), back = at(i, 2);
+    back.addScaledVector(dir, -back.dot(dir)).normalize();
+    rest.push({ dir, back });
+    inverses.push(basis(new THREE.Matrix4(), back, dir, pos).invert());
+    const bone = new THREE.Bone();
+    bone.matrixAutoUpdate = bone.matrixWorldAutoUpdate = false;
+    bones.push(bone);
+  }
+  const skeleton = new THREE.Skeleton(bones, inverses), object = new THREE.Group();
+  for (const part of parts) {
+    const along = part.geometry.attributes._spine, n = along.count;
+    const index = new Uint8Array(n * 4), weight = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const s = along.getX(i) * (count - 1), b = Math.min(count - 2, Math.floor(s));
+      index[i * 4] = b; index[i * 4 + 1] = b + 1;
+      weight[i * 4] = 1 - (s - b); weight[i * 4 + 1] = s - b;
+    }
+    part.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
+    part.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+    const mesh = new THREE.SkinnedMesh(part.geometry, part.material);
+    mesh.bindMode = THREE.DetachedBindMode; // bones are posed in the dragon's own space
+    mesh.frustumCulled = false;
+    mesh.bind(skeleton, new THREE.Matrix4());
+    object.add(mesh);
+  }
+
+  const points = Array.from({ length: count }, () => new THREE.Vector3());
+  const dirs = points.map(() => new THREE.Vector3()), backs = points.map(() => new THREE.Vector3());
+  const turn = new Float32Array(count); // the head's turn, passed down the body with a delay
+  const ripples = [], look = new THREE.Quaternion(), nod = new THREE.Quaternion();
+  const fly = new THREE.Vector3(), box = new THREE.Box3(), offset = new THREE.Vector3(), aim = new THREE.Vector3();
+  let phase = 0.6, energy = 0, placed = false, lookX = 0, lookY = 0;
+
+  return {
+    object,
+    ripple() { if (ripples.length < 4) ripples.push(0); energy = Math.min(1.5, energy + 0.8); },
+    push(amount) { energy = Math.min(1.5, energy + amount); },
+    // bend: how tightly the body curls. focus: 0 centres the whole body, 1 centres the head.
+    update(dt, { x = 0, y = 0, bend = 1, focus = 0 }) {
+      const ease = 1 - Math.exp(-dt * 3.5);
+      lookX += (x - lookX) * ease;
+      lookY += (y - lookY) * ease;
+      energy *= Math.exp(-dt * 1.4);
+      phase += dt * (1.25 + energy * 2.6);
+      for (let r = ripples.length - 1; r >= 0; r--) if ((ripples[r] += dt * 3.2) > spine.length + 1) ripples.splice(r, 1);
+
+      turn[0] = lookX;
+      const pass = 1 - Math.exp(-dt * 26);
+      for (let i = count - 1; i > 0; i--) turn[i] += (turn[i - 1] - turn[i]) * pass;
+
+      const pos = points[0].set(0, 0, 0);
+      box.makeEmpty();
+      for (let i = 0; i < count; i++) {
+        const u = i * step, w = smooth(NECK[0], NECK[1], u), hold = 1 - smooth(0.1, 1.1, u);
+        look.setFromAxisAngle(UP, lookX * 0.6 * hold).multiply(nod.setFromAxisAngle(SIDE, (lookY * 0.35 + Math.sin(phase * 0.8) * 0.05) * hold));
+        dirs[i].copy(rest[i].dir).applyQuaternion(look);
+        if (w > 0) {
+          let wave = 0;
+          for (const r of ripples) wave += Math.exp(-(((u - r) / 0.32) ** 2)) * 0.9;
+          // Close-ups (focus) keep the body low, so it stays off the text above
+          const grow = bend * (1 + 0.12 * (u / spine.length));
+          const yaw = grow * (1 - 0.55 * focus) * Math.sin(2.5 * u - phase) + turn[i] * 0.45;
+          const pitch = grow * (0.8 - 0.5 * focus) * Math.cos(2.5 * u - phase) + wave * (1 - 0.75 * focus);
+          fly.set(-Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch) + 0.06 - 0.4 * focus, Math.sin(yaw) * Math.cos(pitch));
+          dirs[i].lerp(fly, w).normalize();
+        }
+        if (i) points[i].copy(points[i - 1]).addScaledVector(dirs[i - 1], step / 2).addScaledVector(dirs[i], step / 2);
+        box.expandByPoint(points[i]);
+
+        // Carry the back along the curve without twisting, easing it upright so the spikes stay on top
+        const back = i ? backs[i].copy(backs[i - 1]).addScaledVector(UP, w * step * 2.2) : backs[0].copy(rest[0].back).applyQuaternion(look);
+        back.addScaledVector(dirs[i], -back.dot(dirs[i])).normalize();
+      }
+
+      // The whole body needs a wider view than the head alone
+      object.scale.setScalar(0.8 + 0.2 * focus);
+      box.getCenter(aim).negate();
+      aim.lerp(fly.set(0.08, 0.27, 0.1).sub(pos), focus);
+      if (!placed || !dt) { offset.copy(aim); placed = true; } else offset.lerp(aim, 1 - Math.exp(-dt * 1.8));
+      for (let i = 0; i < count; i++) basis(bones[i].matrixWorld, backs[i], dirs[i], aim.copy(points[i]).add(offset));
+    },
+  };
+}

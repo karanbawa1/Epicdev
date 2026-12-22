@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 import { studio } from './studio';
+import { rigDragon } from './dragonRig';
+
+// Site colours for the dragon, by material name: [dark, light] ends of a ramp over the model's own shading
+const TINT = {
+  Scales: ['#0b0d12', '#5a6272'],
+  Bronze: ['#2b303a', '#b4bbc8'],
+  'Blue gem': ['#0b1f66', '#4d7cff'],
+  'Green gem': ['#0b1f66', '#4d7cff'],
+  'Amber gem': ['#0b1f66', '#4d7cff'],
+};
 
 // Head outline by height: [y, half width, front depth, back depth]
 const PROFILE = [
@@ -127,7 +137,7 @@ export function createAvatar(canvas, { model, reduced }) {
   placeholder.scale.setScalar(1 / 2.42); // model height becomes 1 unit
   if (!model) rig.add(placeholder);
 
-  let alive = true;
+  let alive = true, dragon = null;
   if (model) {
     import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
       new GLTFLoader().load(model, (gltf) => {
@@ -135,23 +145,32 @@ export function createAvatar(canvas, { model, reduced }) {
         const obj = gltf.scene, box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3());
         const holder = new THREE.Group();
         obj.position.sub(box.getCenter(new THREE.Vector3()));
-        holder.add(obj);
-        holder.scale.setScalar(1 / size.y);
+        dragon = rigDragon(obj);
+        if (dragon) holder.add(dragon.object);
+        else { holder.add(obj); holder.scale.setScalar(1 / size.y); }
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.15;
         scene.environment = studio(renderer);
-        const key = new THREE.DirectionalLight(0xffe6c8, 2.2), rim = new THREE.DirectionalLight(0x4d7cff, 2.5);
+        const key = new THREE.DirectionalLight(0xf2f5ff, 2.4), rim = new THREE.DirectionalLight(0x4d7cff, 2.5);
         key.position.set(-2, 3, 3);
         rim.position.set(3, 1, -2);
         scene.add(key, rim);
         // Close-up views fade the coils out below "cut" (0 = feet, 1 = top of the model)
-        obj.traverse((m) => {
+        holder.traverse((m) => {
           if (!m.isMesh) return;
           m.material.transparent = true;
+          const tint = TINT[m.material.name]?.map((c) => new THREE.Color(c));
+          if (tint && m.material.name.endsWith('gem')) m.material.emissive.set('#4d7cff').multiplyScalar(0.35);
           m.material.onBeforeCompile = (sh) => {
             Object.assign(sh.uniforms, fade);
             sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH; uniform float uBase, uSize;')
               .replace('#include <project_vertex>', '#include <project_vertex>\nvH = ((modelMatrix * vec4(transformed, 1.0)).y - uBase) / uSize;');
+            if (tint) {
+              sh.uniforms.uDark = { value: tint[0] };
+              sh.uniforms.uLight = { value: tint[1] };
+              sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uDark, uLight;')
+                .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(uDark, uLight, smoothstep(0.0, 0.45, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));');
+            }
             sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; uniform float uCut;')
               .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= smoothstep(uCut, uCut + 0.2, vH);');
           };
@@ -166,6 +185,8 @@ export function createAvatar(canvas, { model, reduced }) {
   let W = 0, H = 0, keys = [], raf = 0, intro = 0, last = 0, yaw = null, pitch = 0;
   const pointer = { x: 0, y: 0 };
 
+  const curl = (room) => 1.6 - 0.35 * Math.min(1, Math.max(0, (room - 1.2) / 1.2));
+
   function measure() {
     W = canvas.clientWidth; H = canvas.clientHeight;
     renderer.setSize(W, H, false);
@@ -175,7 +196,7 @@ export function createAvatar(canvas, { model, reduced }) {
     const max = document.documentElement.scrollHeight - innerHeight;
     keys = [...document.querySelectorAll('[data-avatar]')].map((el) => {
       const b = el.getBoundingClientRect(), cy = b.top + scrollY + b.height / 2;
-      return { x: b.left + b.width / 2, y: cy, size: b.height, yaw: +el.dataset.avatar * (Math.PI / 180), tilt: (+el.dataset.tilt || 0) * (Math.PI / 180), cut: +(el.dataset.cut ?? -0.3), at: Math.min(max, Math.max(0, cy - innerHeight / 2)) };
+      return { x: b.left + b.width / 2, y: cy, size: b.height, yaw: +el.dataset.avatar * (Math.PI / 180), tilt: (+el.dataset.tilt || 0) * (Math.PI / 180), cut: +(el.dataset.cut ?? -0.3), focus: +(el.dataset.focus || 0), at: Math.min(max, Math.max(0, cy - innerHeight / 2)) };
     });
   }
 
@@ -192,7 +213,7 @@ export function createAvatar(canvas, { model, reduced }) {
       return { ...k, y: k.y - s, yaw: k.yaw + (reduced ? 0 : (s - k.at) * 0.0006), o: 1 };
     }
     const e = t * t * (3 - 2 * t), mix = (m, n) => m + (n - m) * e;
-    return { x: mix(a.x, b.x), y: mix(a.y - s, b.y - s), size: mix(a.size, b.size), yaw: mix(a.yaw, b.yaw), tilt: mix(a.tilt, b.tilt), cut: mix(a.cut, b.cut), o: 1 - 0.84 * Math.pow(Math.sin(Math.PI * t), 0.6) };
+    return { x: mix(a.x, b.x), y: mix(a.y - s, b.y - s), size: mix(a.size, b.size), yaw: mix(a.yaw, b.yaw), tilt: mix(a.tilt, b.tilt), cut: mix(a.cut, b.cut), focus: mix(a.focus, b.focus), o: 1 - 0.84 * Math.pow(Math.sin(Math.PI * t), 0.6) };
   }
 
   function frame(time) {
@@ -208,6 +229,10 @@ export function createAvatar(canvas, { model, reduced }) {
       rig.position.set(p.x - W / 2, H / 2 - p.y, 0);
       rig.scale.setScalar(p.size);
       rig.rotation.set(pitch, yaw, 0);
+      if (dragon) {
+        const room = W / p.size, turned = Math.cos(yaw); // less room beside it = a tighter curl
+        dragon.update(reduced ? 0 : dt, reduced ? { bend: curl(room), focus: p.focus } : { x: pointer.x * turned, y: pointer.y, bend: curl(room), focus: p.focus });
+      }
       fade.uBase.value = H / 2 - p.y - p.size / 2;
       fade.uSize.value = p.size;
       fade.uCut.value = p.cut;
@@ -222,10 +247,15 @@ export function createAvatar(canvas, { model, reduced }) {
   function queue() { if (!raf && alive && !document.hidden) raf = requestAnimationFrame(frame); }
   const onMove = (e) => { if (e.pointerType === 'touch') return; pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; };
 
+  const onTap = () => { if (!reduced) dragon?.ripple(); };
+  let lastY = scrollY;
+  const onScroll = () => { if (!reduced) dragon?.push(Math.min(0.12, Math.abs(scrollY - lastY) / 900)); lastY = scrollY; queue(); };
+
   const ro = new ResizeObserver(() => { measure(); queue(); });
   ro.observe(document.body);
   ro.observe(canvas);
-  addEventListener('scroll', queue, { passive: true });
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('pointerdown', onTap, { passive: true });
   addEventListener('pointermove', onMove, { passive: true });
   document.addEventListener('visibilitychange', queue);
   measure();
@@ -235,7 +265,8 @@ export function createAvatar(canvas, { model, reduced }) {
     alive = false;
     cancelAnimationFrame(raf);
     ro.disconnect();
-    removeEventListener('scroll', queue);
+    removeEventListener('scroll', onScroll);
+    removeEventListener('pointerdown', onTap);
     removeEventListener('pointermove', onMove);
     document.removeEventListener('visibilitychange', queue);
     solid.dispose(); wire.dispose(); solidMat.dispose(); wireMat.dispose();

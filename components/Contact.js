@@ -57,7 +57,7 @@ export default function Contact() {
           <p>Tell us what you’re building. {site.founder} will reply to you directly.</p>
           {has(site.email) && <p className="reach">{site.email ? <a href={`mailto:${site.email}`}>{site.email}</a> : <Fill label="email" />}</p>}
           {has(site.phone) && <p>{site.phone ? <a href={`tel:${site.phone.replace(/[^+\d]/g, '')}`}>{site.phone}</a> : <Fill label="phone or WhatsApp" />}</p>}
-          <div className="contact-art" aria-hidden="true"><div data-avatar="-48" data-tilt="3" data-cut="0.34" /></div>
+          <div className="contact-art" aria-hidden="true"><div data-avatar="-48" data-tilt="3" data-cut="0.34" data-focus="1" /></div>
         </div>
         <form onSubmit={submit} noValidate>
           <div className="two">

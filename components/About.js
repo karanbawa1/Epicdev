@@ -12,7 +12,7 @@ export default function About() {
   return (
     <section id="about" className="sec">
       <Bar left="About EPICDEV" right="Design × Technology × Strategy" />
-      <div className="about-art" aria-hidden="true"><div data-avatar="168" data-tilt="4" data-cut="0.44" /></div>
+      <div className="about-art" aria-hidden="true"><div data-avatar="-78" data-tilt="4" data-cut="0.44" data-focus="1" /></div>
       <h2 className="lead">
         {lead.split(' ').map((w, i) => {
           const it = w.startsWith('*');

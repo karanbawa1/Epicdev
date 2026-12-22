@@ -30,7 +30,9 @@ Next, in this order:
 
 ## 3D stage
 
-One fixed canvas sits behind the page. The dragon moves between elements marked `data-avatar="<turn in degrees>"`, with optional `data-tilt` (degrees) and `data-cut` (fades the coils below this height, 0 to 1). The element's height sets the model's height. Long gaps between two marked elements (over about 3 screens) make it stay with the nearest one instead of travelling. It stops rendering when out of view, and under `prefers-reduced-motion` it does not animate.
+One fixed canvas sits behind the page. The dragon moves between elements marked `data-avatar="<turn in degrees>"`, with optional `data-tilt` (degrees), `data-focus` (1 centres the head instead of the whole body) and `data-cut` (fades the coils below this height, 0 to 1). The element's height sets the model's height. Long gaps between two marked elements (over about 3 screens) make it stay with the nearest one instead of travelling. It stops rendering when out of view, and under `prefers-reduced-motion` it does not animate.
+
+`components/dragonRig.js` bends the dragon along its spine: a flying wave from head to tail, the head follows the pointer, a tap sends a ripple, scrolling speeds it up. The spine data comes from `scripts/rig-dragon.mjs`, which must be run once on any new dragon model. A model without it shows unbent.
 
 ## Scroll and animation
 
@@ -41,7 +43,7 @@ One fixed canvas sits behind the page. The dragon moves between elements marked 
 
 ## Design rules
 
-- Near-black `#0A0A0B`, text `#F4F4F5`, silver `#C8CCD4`, body grey `#9A9AA3`, one accent `#4D7CFF`. Bronze and green belong to the dragon only.
+- Near-black `#0A0A0B`, text `#F4F4F5`, silver `#C8CCD4`, body grey `#9A9AA3`, one accent `#4D7CFF`. The dragon uses the same colours: near-black scales, silver edges, blue gems (`TINT` in `components/avatarScene.js`).
 - Archivo for headlines (condensed, weight 800), Playfair italic for one accent phrase per headline, Inter for body, JetBrains Mono for small labels. Fonts are self-hosted in `public/fonts`.
 - Square corners on images, pill buttons, thin rules in place of cards. No gradients, glass effects or glows.
 - Touch targets at least 44px. Text contrast at least 4.5:1. Keep visible focus and reduced-motion support.
