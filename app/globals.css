@@ -34,6 +34,10 @@ h2{font-weight:800;font-stretch:88%;font-size:clamp(44px,7vw,108px);line-height:
 main,footer{position:relative;z-index:1}
 .stage-front{z-index:2}
 /* turned blue by the dragon's fire (components/avatarScene.js) */
+/* words the dragon coils around: solid capitals with room between the letters for its body */
+[data-coil]:not(.btn){display:inline-block;margin-inline:.16em 0;font:800 .8em/1.3 Archivo,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:var(--text);white-space:nowrap}
+.why [data-coil]:not(.btn){font-size:.68em}
+[data-coil][data-lit]:not(.btn){color:var(--blue)}
 [data-burn]{transition:color .6s,background .6s,border-color .6s}[data-lit]{color:var(--blue)}
 .btn[data-lit]{background:var(--blue);border-color:var(--blue);color:var(--bg)}.btn.ghost[data-lit],.tokens [data-lit]{background:var(--bg);border-color:var(--blue);color:var(--blue)}
 .sec,.gut{padding-inline:var(--gut)}

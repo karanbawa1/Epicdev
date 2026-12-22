@@ -223,11 +223,24 @@ export function createAvatar(canvas, front, { model, reduced }) {
 
   // Words and buttons the dragon coils around where it has no place of its own
   let coils = [];
+  // The middle of each space between letters, plus both ends, measured from the middle of the word
+  function gaps(el, box) {
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode(), range = document.createRange(), mid = box.left + box.width / 2;
+    const track = parseFloat(getComputedStyle(el).letterSpacing) || 0, out = [box.left - track / 2 - mid];
+    for (let i = 0; i < text.length; i++) {
+      if (/\s/.test(text.data[i]) || /[.,]/.test(text.data[i + 1] || '')) continue; // keep the full stop with its letter
+      range.setStart(text, i); range.setEnd(text, i + 1);
+      out.push(range.getBoundingClientRect().right - track / 2 - mid);
+    }
+    return out;
+  }
   function measureCoils() {
     if (!dragon) return;
     coils = [...document.querySelectorAll('[data-coil]')].map((el) => {
       const b = el.getBoundingClientRect(), solid = el.matches('.btn'), type = parseFloat(getComputedStyle(el).fontSize);
-      const track = solid ? coilTrack(b.width, b.height / 2, b.height * 0.13, dragon.length) : coilTrack(b.width, type * 0.34, type * 0.175, dragon.length);
+      const track = solid
+        ? coilTrack([-b.width / 2 + b.height * 0.26, b.width / 2 - b.height * 0.26], b.height / 2, b.height * 0.13, dragon.length)
+        : coilTrack(gaps(el, b), type * 0.35, type * 0.145, dragon.length);
       return { el, track, width: b.width, reach: track.scale * 0.9 + b.height / 2 };
     });
   }
@@ -311,14 +324,21 @@ export function createAvatar(canvas, front, { model, reduced }) {
   const ink = front.getContext('2d');
   let painted = null;
   function wipe() { if (painted) { ink.clearRect(...painted); painted = null; front.style.visibility = 'hidden'; } }
-  function lift(x0, y0, x1, y1) {
+  function lift([x0, y0, x1, y1], shade) {
     const r = renderer.getPixelRatio();
     x0 = Math.max(0, Math.floor(x0 * r)); y0 = Math.max(0, Math.floor(y0 * r));
     x1 = Math.min(canvas.width, Math.ceil(x1 * r)); y1 = Math.min(canvas.height, Math.ceil(y1 * r));
-    wipe();
     if (x1 <= x0 || y1 <= y0) return;
-    painted = [x0, y0, x1 - x0, y1 - y0];
-    ink.drawImage(canvas, ...painted, ...painted);
+    const area = [x0, y0, x1 - x0, y1 - y0];
+    // A soft shadow on the letters makes the body sit on them
+    ink.shadowColor = shade ? 'rgba(0,0,0,.85)' : 'transparent';
+    ink.shadowBlur = shade * r; ink.shadowOffsetX = shade * 0.25 * r; ink.shadowOffsetY = shade * 0.5 * r;
+    ink.drawImage(canvas, ...area, ...area);
+    if (painted) { // two layers: wipe both next time
+      const right = Math.max(x1, painted[0] + painted[2]), low = Math.max(y1, painted[1] + painted[3]);
+      x0 = Math.min(x0, painted[0]); y0 = Math.min(y0, painted[1]);
+      painted = [x0, y0, right - x0, low - y0];
+    } else painted = area;
     front.style.visibility = 'visible';
   }
 
@@ -375,19 +395,18 @@ export function createAvatar(canvas, front, { model, reduced }) {
         glow += ((fire.on ? 0.8 : 0.35) - glow) * ease;
         for (const g of gems) g.emissiveIntensity = glow;
       }
-      if (coil || burning) {
-        const box = coil ? [p.x - coil.width / 2 - coil.reach, p.y - coil.reach, p.x + coil.width / 2 + coil.reach, p.y + coil.reach] : [W, H, 0, 0];
-        if (coil) { fade.uSlice.value = 1; renderer.render(scene, camera); } else renderer.clear();
-        if (burning) {
-          const m = flames.u.uUnit.value * 0.35 + 60, v = flames.u.uVia.value, vx = v.x + W / 2, vy = H / 2 - v.y;
-          renderer.autoClear = false;
-          renderer.render(flames.scene, camera);
-          renderer.autoClear = true;
-          box[0] = Math.min(box[0], eye.x - m, vx - m, fire.x - 190 - m); box[1] = Math.min(box[1], eye.y - m, vy - m, fire.y - m);
-          box[2] = Math.max(box[2], eye.x + m, vx + m, fire.x + 190 + m); box[3] = Math.max(box[3], eye.y + m, vy + m, fire.y + m);
-        }
-        lift(...box);
-      } else wipe();
+      wipe();
+      if (coil) {
+        fade.uSlice.value = 1;
+        renderer.render(scene, camera);
+        const w = coil.width / 2 + coil.reach;
+        lift([p.x - w, p.y - coil.reach, p.x + w, p.y + coil.reach], coil.track.scale * 0.07);
+      }
+      if (burning) {
+        const m = flames.u.uUnit.value * 0.35 + 60, v = flames.u.uVia.value, vx = v.x + W / 2, vy = H / 2 - v.y;
+        renderer.render(flames.scene, camera);
+        lift([Math.min(eye.x, vx, fire.x - 190) - m, Math.min(eye.y, vy, fire.y) - m, Math.max(eye.x, vx, fire.x + 190) + m, Math.max(eye.y, vy, fire.y) + m], 0);
+      }
       fade.uSlice.value = coil ? -1 : 0;
       renderer.render(scene, camera);
       canvas.style.visibility = 'visible';

@@ -36,7 +36,7 @@ One fixed canvas sits behind the page. The dragon moves between elements marked 
 
 Fire: every few seconds the dragon breathes blue fire (`components/dragonFire.js`) at a nearby element marked `data-burn`, which turns blue for about 3 seconds (`data-lit`). A tap on empty space calls for fire sooner.
 
-Coils: where no `data-avatar` element is in view, the dragon appears around a word or button marked `data-coil` and slides around it. The body behind the text is drawn on `.stage`, the part in front on `.stage-front`, which sits above the text. It dissolves when it changes place. Use `data-coil` on single words or buttons only, one line each.
+Coils: where no `data-avatar` element is in view, the dragon appears around a word or button marked `data-coil` and slides around it. The body behind the text is drawn on `.stage`, the part in front on `.stage-front`, which sits above the text. It dissolves when it changes place. The body crosses in front only in the spaces between letters (or near the ends of a button), so coil words are set in spaced Archivo capitals in place of Playfair. Use `data-coil` on single words or buttons only, one line each.
 
 ## Scroll and animation
 

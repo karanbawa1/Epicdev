@@ -11,22 +11,26 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const FACE = new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2); // where the sculpted head looks
 const BODY = 0.11; // body radius, in model units
 
-// A closed track that winds around a box (a word or a button) and returns behind it.
-// half: half the height to clear. body: the wanted body radius. All in pixels, centred on the box.
-export function coilTrack(width, half, body, length) {
-  const ry = half + body * 0.9, rz = Math.max(body * 2.2, ry * 0.75), a = width / 2 + body, scale = body / BODY;
-  let curve, total = 0;
-  for (let turns = Math.max(1, Math.round(width / (2.6 * ry))); total < length * scale * 1.25; turns++) {
-    const pts = [];
-    for (let j = 0; j <= turns * 4; j++) {
-      const angle = (j - 1) * Math.PI / 2;
-      pts.push(new THREE.Vector3(-a + (2 * a * j) / (turns * 4), ry * Math.cos(angle), rz * Math.sin(angle)));
-    }
-    pts.push(new THREE.Vector3(a + body * 1.5, ry * 0.8, -rz * 1.3), new THREE.Vector3(a * 0.4, ry * 0.35, -rz * 1.6),
-      new THREE.Vector3(-a * 0.4, -ry * 0.35, -rz * 1.6), new THREE.Vector3(-a - body * 1.5, -ry * 0.8, -rz * 1.3));
+// A closed track that winds around a word or button and returns behind it.
+// gaps: where the body may cross in front (the spaces between letters). half: half the height to clear.
+// body: the wanted body radius. All in pixels, centred on the word.
+export function coilTrack(gaps, half, body, length) {
+  let curve, total = 0, scale = 1;
+  for (; ; body *= 0.94) {
+    const ry = half + body * 1.05, rz = Math.max(body * 2, ry * 0.6), lean = body * 0.7, pts = [], cross = [];
+    for (const x of gaps) if (!cross.length || x - cross.at(-1) > body * 4.5) cross.push(x);
+    cross.forEach((x, k) => {
+      if (k) pts.push(new THREE.Vector3((x + cross[k - 1]) / 2, 0, -rz));
+      pts.push(new THREE.Vector3(x - lean, ry, 0), new THREE.Vector3(x, 0, rz), new THREE.Vector3(x + lean, -ry, 0));
+    });
+    const a = cross[0], b = cross.at(-1), wide = b - a;
+    pts.push(new THREE.Vector3(b + body * 2.6, -ry * 0.1, -rz * 1.2), new THREE.Vector3(b - wide * 0.3, ry * 0.3, -rz * 1.7),
+      new THREE.Vector3(a + wide * 0.3, -ry * 0.3, -rz * 1.7), new THREE.Vector3(a - body * 2.6, ry * 0.1, -rz * 1.2));
     curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
     curve.arcLengthDivisions = 600;
     total = curve.getLength();
+    scale = body / BODY;
+    if (total > length * scale * 1.2 || body < 2) break;
   }
   const points = curve.getSpacedPoints(480).slice(0, 480).map((p) => p.divideScalar(scale));
   return { points, total: total / scale, scale };
