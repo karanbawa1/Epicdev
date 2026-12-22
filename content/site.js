@@ -3,7 +3,7 @@
 
 // While true, missing details show as dashed "To add" notes.
 // Set to false before launch: anything still missing is then hidden.
-export const showPlaceholders = true;
+export const showPlaceholders = false;
 
 export const site = {
   name: 'EPICDEV',
