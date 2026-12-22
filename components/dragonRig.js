@@ -89,24 +89,26 @@ export function rigDragon(source) {
   const across = new THREE.Vector3(), axes = new THREE.Matrix4(), faceIn = new THREE.Quaternion();
   faceIn.setFromRotationMatrix(axes.makeBasis(side.crossVectors(UP, FACE).clone(), UP, FACE)).invert();
   let travel = 0;
-  // Fire pushes the dragon the opposite way (Newton's third law). The head sits on a damped spring:
-  // it draws back to load, lunges as it lets go, is driven back by the thrust, then swings back and settles.
-  // Every push is passed down the body to the tail, weaker and later.
+  // Fire pushes the dragon the opposite way (Newton's third law), as one smooth motion: it draws back a little
+  // to load, the thrust builds and drives it further back, then it glides home. The springs never overshoot,
+  // so nothing snaps or shakes. Every push is passed down the body to the tail, weaker and later.
   const recoil = new Float32Array(count);
-  let stance = null, since = 0, kick = 0, speed = 0, rear = 0;
+  let stance = null, thrust = 0, kick = 0, speed = 0, rear = 0, rearing = 0, calm = 0;
   function push(dt) {
-    since += dt;
-    const thrust = 0.3 + 0.035 * Math.sin(since * 31) + 0.025 * Math.sin(since * 47);
-    const goal = stance === 'ready' ? 0.17 * smooth(0, 0.7, since) : stance === 'fire' ? (since < 0.1 ? -0.12 : thrust) : 0;
-    const tilt = stance === 'ready' ? 0.34 * smooth(0, 0.7, since) : stance === 'fire' ? 0.1 + 0.02 * Math.sin(since * 38) : 0;
+    const goal = stance === 'ready' ? 0.09 : stance === 'fire' ? 0.36 : 0;
+    const tilt = stance === 'ready' ? 0.3 : stance === 'fire' ? 0.16 : 0;
+    const pace = stance ? 6 : 3.2; // slower on the way home
     for (let left = dt; left > 0; left -= 0.012) {
       const h = Math.min(left, 0.012);
-      speed += ((goal - kick) * 85 - speed * 8) * h;
+      thrust += (goal - thrust) * Math.min(1, h * 9);
+      speed += ((thrust - kick) * pace * pace - speed * 2 * pace) * h;
       kick += speed * h;
+      rearing += ((tilt - rear) * 25 - rearing * 10) * h;
+      rear += rearing * h;
       recoil[0] = kick;
-      for (let i = count - 1; i > 0; i--) recoil[i] += (recoil[i - 1] * 0.975 - recoil[i]) * Math.min(1, h * 78);
+      for (let i = count - 1; i > 0; i--) recoil[i] += (recoil[i - 1] * 0.975 - recoil[i]) * Math.min(1, h * 60);
     }
-    rear += (tilt - rear) * (1 - Math.exp(-dt * (stance === 'fire' ? 16 : 6)));
+    calm += ((stance ? 1 : 0) - calm) * (1 - Math.exp(-dt * 3));
   }
   let phase = 0.6, energy = 0, placed = false, lookX = 0, lookY = 0;
 
@@ -116,7 +118,7 @@ export function rigDragon(source) {
     push(amount) { energy = Math.min(1.5, energy + amount); },
     length: spine.length,
     // 'ready' to draw back and load, 'fire' while the flames push, null to recover
-    brace(next) { if (next !== stance) { stance = next; since = 0; } },
+    brace(next) { if (next !== stance) { stance = next; } },
     // Mouth position and direction, in the dragon's own space
     mouth(at, toward) {
       toHead.multiplyMatrices(bones[0].matrixWorld, inverses[0]);
@@ -127,7 +129,7 @@ export function rigDragon(source) {
     coil(dt, track) {
       energy *= Math.exp(-dt * 1.4);
       push(dt);
-      travel = (travel + dt * (stance ? 0.12 : 0.55 + energy * 0.7)) % track.total;
+      travel = (travel + dt * (0.55 + energy * 0.7) * (1 - calm * 0.8)) % track.total;
       const head = travel - kick * 1.8; // pushed back along its own path
       ripples.length = 0;
       placed = false; // the flying pose starts fresh afterwards
