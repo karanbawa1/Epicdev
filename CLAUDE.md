@@ -1,0 +1,53 @@
+# EPICDEV website
+
+Marketing site for EPICDEV, an independent digital studio founded by Shobat Kaur. Next.js (App Router), plain JavaScript, plain CSS, Three.js. No Tailwind, no TypeScript, no UI library.
+
+## Commands
+
+- `npm install`
+- `npm run dev` (http://localhost:3000)
+- `npm run build` before every deploy
+
+## Status
+
+Built: homepage with every section, mobile layout, 3D dragon, enquiry form front end, SEO tags, schema, sitemap, robots.
+The page was rendered and tested outside Next.js. `npm run build` has not been run yet, so do that first and fix anything it reports.
+
+Next, in this order:
+1. Install, build, and check the homepage on desktop and phone sizes.
+2. Fill the blanks in `content/site.js` (ask the owner, see below).
+3. Connect the form (`formEndpoint`).
+4. JAVION case study page at `/work/javion`, linked from the Work section.
+5. Deploy.
+
+## Where things are
+
+- `content/site.js`: all text, services, projects, contact details, and the `showPlaceholders` switch
+- `app/globals.css`: all styles and design tokens
+- `components/`: one file per section
+- `components/avatarScene.js`: the 3D stage. `studio.js`: its lighting
+- `public/models/dragon.glb`: the dragon, 5.1 MB, uses KHR_mesh_quantization
+
+## 3D stage
+
+One fixed canvas sits behind the page. The dragon moves between elements marked `data-avatar="<turn in degrees>"`, with optional `data-tilt` (degrees) and `data-cut` (fades the coils below this height, 0 to 1). The element's height sets the model's height. Long gaps between two marked elements (over about 3 screens) make it stay with the nearest one instead of travelling. It stops rendering when out of view, and under `prefers-reduced-motion` it does not animate.
+
+## Design rules
+
+- Near-black `#0A0A0B`, text `#F4F4F5`, silver `#C8CCD4`, body grey `#9A9AA3`, one accent `#4D7CFF`. Bronze and green belong to the dragon only.
+- Archivo for headlines (condensed, weight 800), Playfair italic for one accent phrase per headline, Inter for body, JetBrains Mono for small labels. Fonts are self-hosted in `public/fonts`.
+- Square corners on images, pill buttons, thin rules in place of cards. No gradients, glass effects or glows.
+- Touch targets at least 44px. Text contrast at least 4.5:1. Keep visible focus and reduced-motion support.
+
+## Content rules
+
+- Never invent clients, testimonials, statistics, awards or project results.
+- Missing facts stay empty in `content/site.js`. They show as "To add" notes until `showPlaceholders` is `false`.
+- Plain, short, direct copy. No em dashes.
+
+## Still needed from the owner
+
+- Email, phone or WhatsApp, social links, domain
+- Founder portrait and one line of background
+- JAVION: own brand or client, services, problem, solution, design approach, technologies, year, three screenshots
+- Which tools in `expertise` are really used, then set `toolsConfirmed` to `true`
