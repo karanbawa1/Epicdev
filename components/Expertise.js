@@ -11,7 +11,7 @@ export default function Expertise() {
       <Bar left="Expertise and technologies" />
       <div className="exp">
         <div>
-          <h2>The full stack, <em>from pixel to pipeline.</em></h2>
+          <h2>The full stack, <em>from <span data-coil>pixel</span> to <span data-burn>pipeline.</span></em></h2>
           <div className="exp-list">
             {expertise.map((e, i) => (
               <button key={e.name} type="button" aria-pressed={on === i} onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)}>

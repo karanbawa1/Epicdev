@@ -8,6 +8,30 @@ const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2); // the head's right-hand axis, for nodding
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const FACE = new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2); // where the sculpted head looks
+const BODY = 0.11; // body radius, in model units
+
+// A closed track that winds around a box (a word or a button) and returns behind it.
+// half: half the height to clear. body: the wanted body radius. All in pixels, centred on the box.
+export function coilTrack(width, half, body, length) {
+  const ry = half + body * 0.9, rz = Math.max(body * 2.2, ry * 0.75), a = width / 2 + body, scale = body / BODY;
+  let curve, total = 0;
+  for (let turns = Math.max(1, Math.round(width / (2.6 * ry))); total < length * scale * 1.25; turns++) {
+    const pts = [];
+    for (let j = 0; j <= turns * 4; j++) {
+      const angle = (j - 1) * Math.PI / 2;
+      pts.push(new THREE.Vector3(-a + (2 * a * j) / (turns * 4), ry * Math.cos(angle), rz * Math.sin(angle)));
+    }
+    pts.push(new THREE.Vector3(a + body * 1.5, ry * 0.8, -rz * 1.3), new THREE.Vector3(a * 0.4, ry * 0.35, -rz * 1.6),
+      new THREE.Vector3(-a * 0.4, -ry * 0.35, -rz * 1.6), new THREE.Vector3(-a - body * 1.5, -ry * 0.8, -rz * 1.3));
+    curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    curve.arcLengthDivisions = 600;
+    total = curve.getLength();
+  }
+  const points = curve.getSpacedPoints(480).slice(0, 480).map((p) => p.divideScalar(scale));
+  return { points, total: total / scale, scale };
+}
+
 export function rigDragon(source) {
   let spine;
   const parts = [];
@@ -54,12 +78,59 @@ export function rigDragon(source) {
   const turn = new Float32Array(count); // the head's turn, passed down the body with a delay
   const ripples = [], look = new THREE.Quaternion(), nod = new THREE.Quaternion();
   const fly = new THREE.Vector3(), box = new THREE.Box3(), offset = new THREE.Vector3(), aim = new THREE.Vector3();
+  // The middle of the open mouth, carried by the head
+  const mouthRest = new THREE.Vector3(), toHead = new THREE.Matrix4();
+  const teeth = parts.find((p) => p.material.name === 'Teeth');
+  if (teeth) { teeth.geometry.computeBoundingBox(); teeth.geometry.boundingBox.getCenter(mouthRest); }
+  const across = new THREE.Vector3(), axes = new THREE.Matrix4(), faceIn = new THREE.Quaternion();
+  faceIn.setFromRotationMatrix(axes.makeBasis(side.crossVectors(UP, FACE).clone(), UP, FACE)).invert();
+  let travel = 0;
   let phase = 0.6, energy = 0, placed = false, lookX = 0, lookY = 0;
 
   return {
     object,
     ripple() { if (ripples.length < 4) ripples.push(0); energy = Math.min(1.5, energy + 0.8); },
     push(amount) { energy = Math.min(1.5, energy + amount); },
+    length: spine.length,
+    // Mouth position and direction, in the dragon's own space
+    mouth(at, toward) {
+      toHead.multiplyMatrices(bones[0].matrixWorld, inverses[0]);
+      at.copy(mouthRest).applyMatrix4(toHead);
+      toward.copy(FACE).transformDirection(toHead);
+    },
+    // Slides along a closed track, belly to the word and spikes outward
+    coil(dt, track) {
+      energy *= Math.exp(-dt * 1.4);
+      travel = (travel + dt * (0.55 + energy * 0.7)) % track.total;
+      ripples.length = 0;
+      placed = false; // the flying pose starts fresh afterwards
+      object.scale.setScalar(1);
+      const list = track.points, n = list.length;
+      const on = (d, out) => {
+        const f = (((d / track.total) % 1) + 1) % 1 * n, k = Math.floor(f);
+        return out.copy(list[k % n]).lerp(list[(k + 1) % n], f - k);
+      };
+      const heading = (d, out) => on(d + 0.05, out).sub(on(d - 0.05, across)).normalize();
+      const outward = (p, dir, out) => out.set(0, p.y, p.z).addScaledVector(dir, -(p.y * dir.y + p.z * dir.z)).normalize();
+      const neck = Math.ceil(SKULL / step);
+      on(travel, points[neck]);
+      heading(travel, fly);
+      outward(points[neck], fly, aim);
+      side.crossVectors(aim, fly);
+      look.setFromRotationMatrix(axes.makeBasis(side, aim, fly)).multiply(faceIn);
+      for (let i = neck; i >= 0; i--) {
+        dirs[i].copy(rest[i].dir).applyQuaternion(look);
+        backs[i].copy(rest[i].back).applyQuaternion(look);
+        if (i < neck) points[i].copy(points[i + 1]).addScaledVector(dirs[i], -step / 2).addScaledVector(dirs[i + 1], -step / 2);
+      }
+      for (let i = neck + 1; i < count; i++) {
+        const d = travel - (i - neck) * step;
+        on(d, points[i]);
+        heading(d, dirs[i]).negate();
+        outward(points[i], dirs[i], backs[i]);
+      }
+      for (let i = 0; i < count; i++) basis(bones[i].matrixWorld, backs[i], dirs[i], points[i]);
+    },
     // bend: how tightly the body curls. focus: 0 centres the whole body, 1 centres the head.
     update(dt, { x = 0, y = 0, bend = 1, focus = 0 }) {
       const ease = 1 - Math.exp(-dt * 3.5);

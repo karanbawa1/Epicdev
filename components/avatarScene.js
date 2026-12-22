@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { studio } from './studio';
-import { rigDragon } from './dragonRig';
+import { rigDragon, coilTrack } from './dragonRig';
+import { createFire } from './dragonFire';
 
 // Site colours for the dragon, by material name: [dark, light] ends of a ramp over the model's own shading
 const TINT = {
@@ -106,7 +107,7 @@ const light = `
   float rim = pow(max(dot(n, normalize(vec3(0.95, 0.1, -0.12))), 0.0), 1.6);
   float base = smoothstep(-1.42, -0.95, vY);`;
 
-export function createAvatar(canvas, { model, reduced }) {
+export function createAvatar(canvas, front, { model, reduced }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0, 0);
@@ -116,7 +117,9 @@ export function createAvatar(canvas, { model, reduced }) {
   scene.add(rig);
 
   const scan = { value: 9 };
-  const fade = { uBase: { value: 0 }, uSize: { value: 1 }, uCut: { value: -1 } };
+  // uSlice: 1 draws only what is in front of the page, -1 only what is behind, 0 all. uGone: 0 solid to 1 dissolved
+  const fade = { uBase: { value: 0 }, uSize: { value: 1 }, uCut: { value: -1 }, uSlice: { value: 0 }, uGone: { value: 0 } };
+  const gems = [];
   const { solid, wire } = buildHead();
   const solidMat = new THREE.ShaderMaterial({
     vertexShader: vertex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, transparent: true,
@@ -160,36 +163,53 @@ export function createAvatar(canvas, { model, reduced }) {
           if (!m.isMesh) return;
           m.material.transparent = true;
           const tint = TINT[m.material.name]?.map((c) => new THREE.Color(c));
-          if (tint && m.material.name.endsWith('gem')) m.material.emissive.set('#4d7cff').multiplyScalar(0.35);
+          if (tint && m.material.name.endsWith('gem')) { m.material.emissive.set('#4d7cff'); gems.push(m.material); }
           m.material.onBeforeCompile = (sh) => {
             Object.assign(sh.uniforms, fade);
-            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH; uniform float uBase, uSize;')
-              .replace('#include <project_vertex>', '#include <project_vertex>\nvH = ((modelMatrix * vec4(transformed, 1.0)).y - uBase) / uSize;');
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH, vZ; varying vec3 vAt; uniform float uBase, uSize;')
+              .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 onPage = modelMatrix * vec4(transformed, 1.0); vH = (onPage.y - uBase) / uSize; vZ = onPage.z; vAt = position;');
             if (tint) {
               sh.uniforms.uDark = { value: tint[0] };
               sh.uniforms.uLight = { value: tint[1] };
               sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uDark, uLight;')
                 .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(uDark, uLight, smoothstep(0.0, 0.45, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));');
             }
-            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; uniform float uCut;')
-              .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= smoothstep(uCut, uCut + 0.2, vH);');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+              varying float vH, vZ; varying vec3 vAt; uniform float uCut, uSlice, uGone;
+              float cell(vec3 p){ return fract(sin(dot(p, vec3(41.3, 289.1, 113.7))) * 43758.5); }
+              float cloud(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0, 1);
+                return mix(mix(mix(cell(i), cell(i + e.yxx), f.x), mix(cell(i + e.xyx), cell(i + e.yyx), f.x), f.y),
+                  mix(mix(cell(i + e.xxy), cell(i + e.yxy), f.x), mix(cell(i + e.xyy), cell(i + 1.0), f.x), f.y), f.z); }`)
+              .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+                if (uSlice * vZ < -0.5 * abs(uSlice)) discard;
+                if (uGone > 0.0) {
+                  float left = cloud(vAt * 22.0) * 0.7 + cloud(vAt * 60.0) * 0.3 - uGone * 1.1 + 0.05;
+                  if (left < 0.0) discard;
+                  gl_FragColor.rgb = mix(vec3(0.35, 0.55, 1.6), gl_FragColor.rgb, smoothstep(0.0, 0.09, left));
+                }
+                gl_FragColor.a *= smoothstep(uCut, uCut + 0.2, vH);`);
           };
         });
         rig.remove(placeholder);
         rig.add(holder);
+        measureCoils();
         queue();
       }, undefined, () => { rig.add(placeholder); queue(); console.warn(`Could not load the avatar model at ${model}`); });
     });
   }
 
   let W = 0, H = 0, keys = [], raf = 0, intro = 0, last = 0, yaw = null, pitch = 0;
-  const pointer = { x: 0, y: 0 };
+  const pointer = { x: 0, y: 0 }, eye = { x: 0, y: 0 };
+  const glance = (d) => Math.max(-1, Math.min(1, d / 320));
+  let glow = 0.35;
 
   const curl = (room) => 1.6 - 0.35 * Math.min(1, Math.max(0, (room - 1.2) / 1.2));
 
   function measure() {
     W = canvas.clientWidth; H = canvas.clientHeight;
     renderer.setSize(W, H, false);
+    front.width = canvas.width; front.height = canvas.height;
+    painted = null;
     camera.aspect = W / H;
     camera.position.z = H / 2 / Math.tan((camera.fov * Math.PI) / 360); // 1 unit = 1px at z 0
     camera.updateProjectionMatrix();
@@ -198,6 +218,108 @@ export function createAvatar(canvas, { model, reduced }) {
       const b = el.getBoundingClientRect(), cy = b.top + scrollY + b.height / 2;
       return { x: b.left + b.width / 2, y: cy, size: b.height, yaw: +el.dataset.avatar * (Math.PI / 180), tilt: (+el.dataset.tilt || 0) * (Math.PI / 180), cut: +(el.dataset.cut ?? -0.3), focus: +(el.dataset.focus || 0), at: Math.min(max, Math.max(0, cy - innerHeight / 2)) };
     });
+    measureCoils();
+  }
+
+  // Words and buttons the dragon coils around where it has no place of its own
+  let coils = [];
+  function measureCoils() {
+    if (!dragon) return;
+    coils = [...document.querySelectorAll('[data-coil]')].map((el) => {
+      const b = el.getBoundingClientRect(), solid = el.matches('.btn'), type = parseFloat(getComputedStyle(el).fontSize);
+      const track = solid ? coilTrack(b.width, b.height / 2, b.height * 0.13, dragon.length) : coilTrack(b.width, type * 0.34, type * 0.175, dragon.length);
+      return { el, track, width: b.width, reach: track.scale * 0.9 + b.height / 2 };
+    });
+  }
+  const inView = (c) => { const b = c.el.getBoundingClientRect(), y = b.top + b.height / 2; return b.width > 0 && y > 110 && y < innerHeight - 70 ? Math.abs(y - innerHeight / 2) + 1 : 0; };
+  let mode = null, gone = 0; // mode: 'slot', one of the coils, or null
+
+  function choose(p, dt) {
+    const slot = p && p.y > -p.size * 0.3 && p.y < H + p.size * 0.25;
+    let want = slot ? 'slot' : null;
+    if (!slot && dragon) {
+      want = coils.includes(mode) && inView(mode) ? mode : null;
+      let near = Infinity;
+      if (!want) for (const c of coils) { const d = inView(c); if (d && d < near) { near = d; want = c; } }
+    }
+    if (reduced || (mode === null && want === 'slot' && !gone)) { mode = want; gone = 0; return; }
+    if (want === mode) { gone = Math.max(0, gone - dt / 1.1); return; }
+    gone = mode === null || (mode === 'slot' && !slot) ? 1 : Math.min(1, gone + dt / 0.5);
+    if (gone >= 1) { mode = want; fire.on = false; }
+    queue();
+  }
+
+  // Fire: aim at a marked word or button near the mouth, breathe, and turn it blue when the flames arrive
+  const flames = createFire(), fire = { on: false, el: null, wait: 2.2, hit: false }, lit = new Map(), used = [];
+  const mouth = new THREE.Vector3(), breath = new THREE.Vector3(), flat = new THREE.Vector3();
+  function findMouth() {
+    rig.updateWorldMatrix(true, false);
+    dragon.object.updateWorldMatrix(true, false);
+    dragon.mouth(mouth, breath);
+    mouth.applyMatrix4(dragon.object.matrixWorld);
+    breath.transformDirection(dragon.object.matrixWorld);
+  }
+  function target(reach) {
+    flat.copy(mouth).project(camera);
+    const mx = (flat.x + 1) * W / 2, my = (1 - flat.y) * H / 2;
+    if (mx < 0 || mx > W || my < 70 || my > innerHeight) return null;
+    let best = null, low = Infinity;
+    for (const el of document.querySelectorAll('[data-burn]')) {
+      const b = el.getBoundingClientRect(), x = b.left + b.width / 2 - mx, y = b.top + b.height / 2 - my, far = Math.hypot(x, y);
+      if (!b.width || b.top < 70 || b.bottom > innerHeight || b.right > W || b.left < 0 || far > reach || far < 30) continue;
+      const ahead = (x * breath.x - y * breath.y) / far; // 1 straight ahead, -1 behind
+      if (mode !== 'slot' && ahead < 0.1) continue;
+      const score = far * (1.7 - ahead) + (used.indexOf(el) + 1) * 1e4;
+      if (score < low) { low = score; best = el; }
+    }
+    return best;
+  }
+  function burn(el) {
+    el.dataset.lit = '';
+    clearTimeout(lit.get(el));
+    lit.set(el, setTimeout(() => { delete el.dataset.lit; lit.delete(el); }, 2800));
+  }
+  function breathe(dt) {
+    fire.wait -= dt;
+    if (!fire.on && fire.wait <= 0 && !gone && intro >= 1) {
+      const el = target(Math.max(320, Math.min(760, W * 0.6)));
+      if (el) {
+        Object.assign(fire, { on: true, el, hit: false, aim: 0.45 });
+        used.push(el);
+        if (used.length > 3) used.shift();
+        flames.start(1.5);
+      } else fire.wait = 0.4;
+    }
+    if (!fire.on) return false;
+    const b = fire.el.getBoundingClientRect(), u = flames.u;
+    fire.x = b.left + b.width / 2; fire.y = b.top + b.height / 2;
+    if ((fire.aim -= dt) > 0) return false; // turn the head first
+    const live = flames.step(dt), unit = Math.max(150, Math.min(420, mode === 'slot' ? rig.scale.x * dragon.object.scale.x : rig.scale.x * 1.6));
+    u.uFrom.value.copy(mouth);
+    u.uTo.value.set(fire.x - W / 2, H / 2 - fire.y, 0);
+    const far = u.uFrom.value.distanceTo(u.uTo.value);
+    u.uVia.value.copy(mouth).addScaledVector(breath, far * 0.45);
+    u.uSpread.value.set(Math.min(b.width * 0.5, 190), Math.min(b.height * 0.4, 46));
+    u.uUnit.value = unit;
+    u.uRatio.value = renderer.getPixelRatio();
+    if (!fire.hit && u.uTime.value > 0.5) { fire.hit = true; burn(fire.el); }
+    if (!live) { fire.on = false; fire.wait = 3.6 + Math.random() * 2.4; }
+    return live;
+  }
+
+  // The front canvas sits above the text. It gets a copy of only the area that changed.
+  const ink = front.getContext('2d');
+  let painted = null;
+  function wipe() { if (painted) { ink.clearRect(...painted); painted = null; front.style.visibility = 'hidden'; } }
+  function lift(x0, y0, x1, y1) {
+    const r = renderer.getPixelRatio();
+    x0 = Math.max(0, Math.floor(x0 * r)); y0 = Math.max(0, Math.floor(y0 * r));
+    x1 = Math.min(canvas.width, Math.ceil(x1 * r)); y1 = Math.min(canvas.height, Math.ceil(y1 * r));
+    wipe();
+    if (x1 <= x0 || y1 <= y0) return;
+    painted = [x0, y0, x1 - x0, y1 - y0];
+    ink.drawImage(canvas, ...painted, ...painted);
+    front.style.visibility = 'visible';
   }
 
   function pose() {
@@ -218,36 +340,65 @@ export function createAvatar(canvas, { model, reduced }) {
 
   function frame(time) {
     raf = 0;
-    const p = pose();
+    let p = pose();
     const dt = Math.min(0.25, (time - last) / 1000 || 0), ease = 1 - Math.exp(-dt * 6);
     last = time;
-    const visible = p && p.y > -p.size && p.y < H + p.size;
+    choose(p, dt);
+    const coil = mode !== 'slot' && mode;
+    if (coil) { const b = coil.el.getBoundingClientRect(); p = { x: b.left + b.width / 2, y: b.top + b.height / 2, size: 1, cut: -99, o: 1 }; }
+    const visible = coil || (mode === 'slot' && p.y > -p.size && p.y < H + p.size);
     if (visible) {
       const ty = p.yaw + (reduced ? 0 : pointer.x * 0.14), tp = p.tilt + (reduced ? 0 : pointer.y * 0.07);
       yaw = yaw === null || reduced ? ty : yaw + (ty - yaw) * ease;
       pitch = reduced ? tp : pitch + (tp - pitch) * ease;
       rig.position.set(p.x - W / 2, H / 2 - p.y, 0);
-      rig.scale.setScalar(p.size);
-      rig.rotation.set(pitch, yaw, 0);
-      if (dragon) {
+      rig.scale.setScalar(coil ? coil.track.scale : p.size);
+      if (coil) { rig.rotation.set(0, 0, 0); yaw = null; } else rig.rotation.set(pitch, yaw, 0);
+      if (coil) dragon.coil(reduced ? 0 : dt, coil.track);
+      else if (dragon) {
         const room = W / p.size, turned = Math.cos(yaw); // less room beside it = a tighter curl
-        dragon.update(reduced ? 0 : dt, reduced ? { bend: curl(room), focus: p.focus } : { x: pointer.x * turned, y: pointer.y, bend: curl(room), focus: p.focus });
+        dragon.update(reduced ? 0 : dt, reduced ? { bend: curl(room), focus: p.focus } : { x: (fire.on ? glance(fire.x - eye.x) : pointer.x) * turned, y: fire.on ? glance(fire.y - eye.y) : pointer.y, bend: curl(room), focus: p.focus });
       }
       fade.uBase.value = H / 2 - p.y - p.size / 2;
       fade.uSize.value = p.size;
       fade.uCut.value = p.cut;
       scan.value = reduced ? 9 : 1.1 - ((time * 0.00028) % 1) * 3.4;
       if (rig.children.length) intro = reduced ? 1 : Math.min(1, intro + dt / 0.8);
-      canvas.style.opacity = p.o * intro;
+      canvas.style.opacity = front.style.opacity = p.o * intro;
+      fade.uGone.value = gone;
+      let burning = false;
+      if (dragon) {
+        findMouth();
+        flat.copy(mouth).project(camera);
+        eye.x = (flat.x + 1) * W / 2; eye.y = (1 - flat.y) * H / 2;
+        burning = !reduced && breathe(dt);
+        glow += ((fire.on ? 0.8 : 0.35) - glow) * ease;
+        for (const g of gems) g.emissiveIntensity = glow;
+      }
+      if (coil || burning) {
+        const box = coil ? [p.x - coil.width / 2 - coil.reach, p.y - coil.reach, p.x + coil.width / 2 + coil.reach, p.y + coil.reach] : [W, H, 0, 0];
+        if (coil) { fade.uSlice.value = 1; renderer.render(scene, camera); } else renderer.clear();
+        if (burning) {
+          const m = flames.u.uUnit.value * 0.35 + 60, v = flames.u.uVia.value, vx = v.x + W / 2, vy = H / 2 - v.y;
+          renderer.autoClear = false;
+          renderer.render(flames.scene, camera);
+          renderer.autoClear = true;
+          box[0] = Math.min(box[0], eye.x - m, vx - m, fire.x - 190 - m); box[1] = Math.min(box[1], eye.y - m, vy - m, fire.y - m);
+          box[2] = Math.max(box[2], eye.x + m, vx + m, fire.x + 190 + m); box[3] = Math.max(box[3], eye.y + m, vy + m, fire.y + m);
+        }
+        lift(...box);
+      } else wipe();
+      fade.uSlice.value = coil ? -1 : 0;
       renderer.render(scene, camera);
       canvas.style.visibility = 'visible';
-    } else canvas.style.visibility = 'hidden';
+    } else { canvas.style.visibility = 'hidden'; wipe(); fire.on = false; }
     if (visible && !reduced) queue();
   }
   function queue() { if (!raf && alive && !document.hidden) raf = requestAnimationFrame(frame); }
   const onMove = (e) => { if (e.pointerType === 'touch') return; pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; };
 
-  const onTap = () => { if (!reduced) dragon?.ripple(); };
+  // A tap on the page also calls for fire, but not one meant for a link, button or field
+  const onTap = (e) => { if (reduced) return; dragon?.ripple(); if (!e.target.closest?.('a,button,input,textarea,label')) fire.wait = Math.min(fire.wait, 0.1); };
   let lastY = scrollY;
   const onScroll = () => { if (!reduced) dragon?.push(Math.min(0.12, Math.abs(scrollY - lastY) / 900)); lastY = scrollY; queue(); };
 
@@ -269,6 +420,8 @@ export function createAvatar(canvas, { model, reduced }) {
     removeEventListener('pointerdown', onTap);
     removeEventListener('pointermove', onMove);
     document.removeEventListener('visibilitychange', queue);
+    for (const [el, timer] of lit) { clearTimeout(timer); delete el.dataset.lit; }
+    flames.dispose();
     solid.dispose(); wire.dispose(); solidMat.dispose(); wireMat.dispose();
     renderer.dispose();
   };

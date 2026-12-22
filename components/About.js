@@ -16,7 +16,7 @@ export default function About() {
       <h2 className="lead">
         {lead.split(' ').map((w, i) => {
           const it = w.startsWith('*');
-          return <span key={i}><span className="w" style={{ '--i': i }}>{it ? <em>{w.replace(/\*/g, '')}</em> : w}</span>{' '}</span>;
+          return <span key={i}><span className="w" style={{ '--i': i }}>{it ? <em data-burn>{w.replace(/\*/g, '')}</em> : ['business', 'pixel'].includes(w) ? <span data-burn>{w}</span> : w}</span>{' '}</span>;
         })}
       </h2>
       <div className="cols">

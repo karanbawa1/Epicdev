@@ -10,7 +10,7 @@ export default function Services() {
     <section id="services" className="sec">
       <Bar left="Services" right="Select one to explore" />
       <div className="intro">
-        <h2>Six ways we move your <em>business</em> forward.</h2>
+        <h2>Six ways we move your <em data-burn>business</em> forward.</h2>
         <div className="intro-side">
           <div className="svc-art" data-avatar="20" data-tilt="42" aria-hidden="true" />
           <p>Pick one, or combine them. Most projects mix two or three, planned as one roadmap.</p>

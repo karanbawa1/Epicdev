@@ -13,14 +13,14 @@ export default function Work() {
   return (
     <section id="work" className="sec">
       <Bar left="Selected work" right="Featured case" />
-      <h2>One project, <em>in full.</em></h2>
+      <h2><span data-burn>One project,</span> <em data-coil data-burn>in full.</em></h2>
       <article className="case">
         <Shot className="wide" src={p.images.home} alt={`${p.name} website homepage`} label={`${p.name} homepage screenshot`} />
         <h3 className="case-name">{p.name}</h3>
         <div className="case-grid">
           <div>
             <dl>{facts.filter((f) => has(f[1])).map(([k, v, l]) => <div key={k}><dt>{k}</dt><dd><Fill value={v} label={l} /></dd></div>)}</dl>
-            <a className="btn small" href={p.url} target="_blank" rel="noopener">Visit {new URL(p.url).hostname} <Arrow up /></a>
+            <a className="btn small" data-coil data-burn href={p.url} target="_blank" rel="noopener">Visit {new URL(p.url).hostname} <Arrow up /></a>
           </div>
           <div className="case-main">
             <p className="big">{p.overview}</p>

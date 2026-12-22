@@ -50,7 +50,7 @@ export default function Process() {
         <div className="gut">
           <Bar left="Working process" />
           <div className="intro">
-            <h2>How we <em>work.</em></h2>
+            <h2><span data-burn>How we</span> <em data-coil>work.</em></h2>
             <p>Six stages, each ending with something you can see and sign off before we move on.</p>
           </div>
           <div className="proc-line" aria-hidden="true"><i ref={line} /></div>
@@ -60,7 +60,7 @@ export default function Process() {
             {steps.map((s, i) => (
               <li key={s.name} className={i <= active ? 'done' : ''}>
                 <span className="num" aria-hidden="true">{i + 1}</span>
-                <h3>{s.name}</h3>
+                <h3><span data-burn>{s.name}</span></h3>
                 <p>{s.desc}</p>
                 <p className="out">You get: <strong>{s.out}</strong></p>
               </li>
