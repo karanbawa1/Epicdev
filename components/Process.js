@@ -1,7 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { process as steps } from '../content/site';
 import { Bar } from './ui';
+
+gsap.registerPlugin(ScrollTrigger);
 
 // Wide screens: the section pins and the steps slide sideways as you scroll.
 // Small screens and reduced motion: a normal vertical list.
@@ -9,30 +13,36 @@ export default function Process() {
   const wrap = useRef(null), track = useRef(null), line = useRef(null);
   const [active, setActive] = useState(0);
   useEffect(() => {
-    const mq = matchMedia('(min-width: 861px) and (min-height: 640px) and (prefers-reduced-motion: no-preference)');
-    let extra = 0, raf = 0;
-    const update = () => {
-      raf = 0;
-      if (!mq.matches) return;
-      const p = Math.min(1, Math.max(0, -wrap.current.getBoundingClientRect().top / (extra || 1)));
-      track.current.style.transform = `translate3d(${-p * extra}px,0,0)`;
-      line.current.style.transform = `scaleX(${p})`;
-      setActive(Math.min(steps.length - 1, Math.round(p * (steps.length - 1))));
-    };
-    const queue = () => { raf ||= requestAnimationFrame(update); };
-    const layout = () => {
-      wrap.current.classList.toggle('pin', mq.matches);
-      if (mq.matches) {
-        extra = Math.max(0, track.current.scrollWidth - track.current.parentElement.clientWidth);
-        wrap.current.style.height = `calc(100vh + ${extra}px)`;
-      } else { wrap.current.style.height = ''; track.current.style.transform = ''; }
-      update();
-    };
-    layout();
-    document.fonts?.ready.then(() => wrap.current && layout());
-    addEventListener('resize', layout);
-    addEventListener('scroll', queue, { passive: true });
-    return () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); removeEventListener('scroll', queue); };
+    const mm = gsap.matchMedia();
+    mm.add('(min-width: 861px) and (min-height: 640px) and (prefers-reduced-motion: no-preference)', () => {
+      const el = wrap.current, ol = track.current;
+      let extra = 0;
+      // Runs before every ScrollTrigger measurement, so the section is always tall enough.
+      const layout = () => {
+        extra = Math.max(0, ol.scrollWidth - ol.parentElement.clientWidth);
+        el.style.height = `calc(100vh + ${extra}px)`;
+      };
+      el.classList.add('pin');
+      layout();
+      ScrollTrigger.addEventListener('refreshInit', layout);
+      gsap.timeline({
+        defaults: { ease: 'none', duration: 1 },
+        scrollTrigger: {
+          trigger: el, start: 'top top', end: 'bottom bottom', scrub: true, invalidateOnRefresh: true,
+          onUpdate: (st) => setActive(Math.round(st.progress * (steps.length - 1))),
+        },
+      })
+        .fromTo(ol, { x: 0 }, { x: () => -extra }, 0)
+        .fromTo(line.current, { scaleX: 0 }, { scaleX: 1 }, 0);
+      return () => {
+        ScrollTrigger.removeEventListener('refreshInit', layout);
+        el.classList.remove('pin');
+        el.style.height = '';
+      };
+    });
+    let alive = true;
+    document.fonts?.ready.then(() => alive && ScrollTrigger.refresh(true));
+    return () => { alive = false; mm.revert(); };
   }, []);
   return (
     <section id="process" className="proc" ref={wrap}>

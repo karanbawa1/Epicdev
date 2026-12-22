@@ -9,6 +9,7 @@ import Process from '../components/Process';
 import Why from '../components/Why';
 import Contact from '../components/Contact';
 import Footer from '../components/Footer';
+import Motion from '../components/Motion';
 
 export default function Home() {
   return (
@@ -27,6 +28,7 @@ export default function Home() {
         <Contact />
       </main>
       <Footer />
+      <Motion />
     </>
   );
 }

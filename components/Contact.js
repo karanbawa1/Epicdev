@@ -68,7 +68,7 @@ export default function Contact() {
             <legend>What do you need?</legend>
             {services.map((s) => <button key={s.name} type="button" className="chip" aria-pressed={picked.includes(s.name)} onClick={() => toggle(s.name)}>{s.name}</button>)}
           </fieldset>
-          <div className="field"><label htmlFor="f-message">About the project</label><textarea {...field('message')} rows={4} placeholder="Goals, timeline, anything we should know" />{error('message')}</div>
+          <div className="field"><label htmlFor="f-message">About the project</label><textarea data-lenis-prevent {...field('message')} rows={4} placeholder="Goals, timeline, anything we should know" />{error('message')}</div>
           <div className="hp" aria-hidden="true"><label htmlFor="f-website">Leave this empty</label><input id="f-website" name="website" tabIndex={-1} autoComplete="off" /></div>
           <button type="submit" className="btn" disabled={state === 'sending'}>{state === 'sending' ? 'Sending' : 'Send enquiry'} <Arrow /></button>
           <p className={`note ${state}`} role="status">{note}</p>

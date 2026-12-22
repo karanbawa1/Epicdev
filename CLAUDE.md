@@ -32,6 +32,13 @@ Next, in this order:
 
 One fixed canvas sits behind the page. The dragon moves between elements marked `data-avatar="<turn in degrees>"`, with optional `data-tilt` (degrees) and `data-cut` (fades the coils below this height, 0 to 1). The element's height sets the model's height. Long gaps between two marked elements (over about 3 screens) make it stay with the nearest one instead of travelling. It stops rendering when out of view, and under `prefers-reduced-motion` it does not animate.
 
+## Scroll and animation
+
+- `components/Motion.js`: Lenis smooth scrolling (wheel and trackpad only, touch stays native) and the GSAP scroll reveals
+- `components/Process.js`: the sideways section, a CSS sticky panel driven by ScrollTrigger
+- The hero intro, hover effects and loops stay in CSS
+- All GSAP work goes inside `gsap.matchMedia()` with `prefers-reduced-motion: no-preference`
+
 ## Design rules
 
 - Near-black `#0A0A0B`, text `#F4F4F5`, silver `#C8CCD4`, body grey `#9A9AA3`, one accent `#4D7CFF`. Bronze and green belong to the dragon only.

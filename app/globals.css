@@ -189,15 +189,8 @@ footer a{display:inline-flex;align-items:center;min-height:44px;font-size:15px;c
 .wordmark{margin:32px 0 20px -.05em;font:800 calc((100vw - 2*var(--gut))*.182)/.8 Archivo,sans-serif;font-stretch:125%;letter-spacing:-.045em;color:#17171C;white-space:nowrap}
 footer .bar{align-items:center}
 
-/* scroll effects, only where the browser supports them */
-@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){
-  .w{animation:lit linear both;animation-timeline:view();animation-range:cover calc(12% + var(--i)*.9%) cover calc(26% + var(--i)*.9%)}
-  @keyframes lit{from{opacity:.28}}
-  .rise{animation:enter linear both;animation-timeline:view();animation-range:entry 0% entry 90%}
-  @keyframes enter{from{opacity:.2;transform:translateY(36px)}}
-  .shot.wide{animation:wipe linear both;animation-timeline:view();animation-range:entry 5% cover 38%}
-  @keyframes wipe{from{clip-path:inset(18% 14%)}to{clip-path:inset(0)}}
-}}
+/* scroll effects are in components/Motion.js. Lenis replaces the browser's own smooth scrolling */
+html.lenis{scroll-behavior:auto}
 
 @media (max-width:860px){
   .head-cta{display:none}
