@@ -110,6 +110,17 @@ export function rigDragon(source) {
     }
     calm += ((stance ? 1 : 0) - calm) * (1 - Math.exp(-dt * 3));
   }
+  // The gaze: the head turns until the face points straight at the target and stays on it, whatever the body does
+  const stare = new THREE.Quaternion(), want = new THREE.Quaternion();
+  let watching = false, lock = 0, locking = 0;
+  function watch(dt) {
+    for (let left = dt; left > 0; left -= 0.012) {
+      const h = Math.min(left, 0.012), pace = watching ? 5.5 : 3;
+      locking += (((watching ? 1 : 0) - lock) * pace * pace - locking * 2 * pace) * h;
+      lock += locking * h;
+    }
+    if (watching) stare.slerp(want, lock < 0.01 ? 1 : 1 - Math.exp(-dt * (12 + 48 * lock)));
+  }
   let phase = 0.6, energy = 0, placed = false, lookX = 0, lookY = 0;
 
   return {
@@ -119,6 +130,13 @@ export function rigDragon(source) {
     length: spine.length,
     // 'ready' to draw back and load, 'fire' while the flames push, null to recover
     brace(next) { if (next !== stance) { stance = next; } },
+    // Look along this direction (dragon's own space), or null to look around freely again
+    gaze(dir) {
+      watching = !!dir;
+      if (!dir) return;
+      across.crossVectors(UP, dir).normalize();
+      want.setFromRotationMatrix(axes.makeBasis(across, side.crossVectors(dir, across), dir)).multiply(faceIn);
+    },
     // Mouth position and direction, in the dragon's own space
     mouth(at, toward) {
       toHead.multiplyMatrices(bones[0].matrixWorld, inverses[0]);
@@ -129,8 +147,9 @@ export function rigDragon(source) {
     coil(dt, track) {
       energy *= Math.exp(-dt * 1.4);
       push(dt);
+      watch(dt);
       travel = (travel + dt * (0.55 + energy * 0.7) * (1 - calm * 0.8)) % track.total;
-      const head = travel - kick * 1.8; // pushed back along its own path
+      const head = travel - kick * 1.1; // pushed back along its own path
       ripples.length = 0;
       placed = false; // the flying pose starts fresh afterwards
       object.scale.setScalar(1);
@@ -141,23 +160,39 @@ export function rigDragon(source) {
       };
       const heading = (d, out) => on(d + 0.05, out).sub(on(d - 0.05, across)).normalize();
       const outward = (p, dir, out) => out.set(0, p.y, p.z).addScaledVector(dir, -(p.y * dir.y + p.z * dir.z)).normalize();
-      const neck = Math.ceil(SKULL / step);
+      const neck = Math.ceil(SKULL / step), root = Math.min(count - 1, neck + Math.ceil(0.75 / step));
       on(head, points[neck]);
       heading(head, fly);
       outward(points[neck], fly, aim);
       side.crossVectors(aim, fly);
       look.setFromRotationMatrix(axes.makeBasis(side, aim, fly)).multiply(faceIn);
-      look.multiply(nod.setFromAxisAngle(SIDE, -rear * 0.7));
+      look.slerp(stare, lock);
+      for (let i = neck + 1; i < count; i++) {
+        const d = travel - recoil[i] * 1.1 - (i - neck) * step;
+        on(d, points[i]);
+        heading(d, dirs[i]).negate();
+        outward(points[i], dirs[i], backs[i]);
+      }
+      // To aim, the neck lifts off the word and bends in one curve towards the target
+      const lifted = smooth(0, 0.3, lock);
+      if (lifted > 0) {
+        fly.copy(rest[neck].dir).applyQuaternion(look);
+        aim.copy(rest[neck].back).applyQuaternion(look);
+        for (let i = root - 1; i > neck; i--) {
+          const w = lock * smooth(root, neck, i);
+          dirs[i].lerp(fly, w).normalize();
+          backs[i].lerp(aim, w).addScaledVector(dirs[i], -backs[i].dot(dirs[i])).normalize();
+        }
+        across.copy(points[root]);
+        for (let i = root - 1; i >= neck; i--) {
+          across.addScaledVector(i > neck ? dirs[i] : fly, -step / 2).addScaledVector(dirs[i + 1], -step / 2);
+          points[i].lerp(across, lifted);
+        }
+      }
       for (let i = neck; i >= 0; i--) {
         dirs[i].copy(rest[i].dir).applyQuaternion(look);
         backs[i].copy(rest[i].back).applyQuaternion(look);
         if (i < neck) points[i].copy(points[i + 1]).addScaledVector(dirs[i], -step / 2).addScaledVector(dirs[i + 1], -step / 2);
-      }
-      for (let i = neck + 1; i < count; i++) {
-        const d = travel - recoil[i] * 1.8 - (i - neck) * step;
-        on(d, points[i]);
-        heading(d, dirs[i]).negate();
-        outward(points[i], dirs[i], backs[i]);
       }
       for (let i = 0; i < count; i++) basis(bones[i].matrixWorld, backs[i], dirs[i], points[i]);
     },
@@ -167,10 +202,11 @@ export function rigDragon(source) {
       lookX += (x - lookX) * ease;
       lookY += (y - lookY) * ease;
       energy *= Math.exp(-dt * 1.4);
-      phase += dt * (1.25 + energy * 2.6);
+      phase += dt * (1.25 + energy * 2.6) * (1 - calm * 0.65); // steadier while it takes aim
       for (let r = ripples.length - 1; r >= 0; r--) if ((ripples[r] += dt * 3.2) > spine.length + 1) ripples.splice(r, 1);
 
       push(dt);
+      watch(dt);
       turn[0] = lookX;
       const pass = 1 - Math.exp(-dt * 26);
       for (let i = count - 1; i > 0; i--) turn[i] += (turn[i - 1] - turn[i]) * pass;
@@ -182,7 +218,7 @@ export function rigDragon(source) {
       const trail = -(0.75 + (bend - 1.25) * 1.3) * (1 - focus);
       const sweep = (u) => size * 0.8 * Math.sin(1.7 * u - phase * 0.7 + 0.4);
       look.setFromAxisAngle(UP, lookX * 0.6 + sweep(0) * 0.16)
-        .multiply(nod.setFromAxisAngle(SIDE, lookY * 0.35 + climb(0) * 0.2 - rear));
+        .multiply(nod.setFromAxisAngle(SIDE, lookY * 0.35 + climb(0) * 0.2)).slerp(stare, lock);
 
       const pos = points[0].set(0, 0, 0);
       let yaw0 = 0, pitch0 = 0;
@@ -192,13 +228,14 @@ export function rigDragon(source) {
         if (u <= SKULL) {
           dirs[i].copy(rest[i].dir).applyQuaternion(look);
           yaw0 = Math.atan2(dirs[i].z, -dirs[i].x);
+          if (yaw0 > 1.6) yaw0 -= Math.PI * 2; // turned right round to the left
           pitch0 = Math.asin(dirs[i].y);
         } else {
           const w = smooth(SKULL - 0.1, 1.35, u), grow = 0.45 + 0.55 * smooth(0.2, 1.9, u);
           let wave = 0;
           for (const r of ripples) wave += Math.exp(-(((u - r) / 0.45) ** 2)) * 0.6 * (1 - 0.75 * focus);
-          // The neck drops away below the head, then levels out
-          const drop = -(0.55 + 0.35 * focus) * Math.exp(-(((u - 0.8) / 0.42) ** 2)) - 0.35 * focus;
+          // The neck drops away below the head, then levels out. It arches more to load the fire
+          const drop = -(0.55 + 0.35 * focus + rear * 1.2) * Math.exp(-(((u - 0.8) / 0.42) ** 2)) - 0.35 * focus;
           const yaw = yaw0 * (1 - w) + w * (trail + grow * sweep(u) + turn[i] * 0.45);
           const pitch = pitch0 * (1 - w) + w * (grow * climb(u) + wave) + drop * smooth(SKULL, 0.7, u);
           dirs[i].set(-Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));

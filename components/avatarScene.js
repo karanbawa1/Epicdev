@@ -273,17 +273,29 @@ export function createAvatar(canvas, front, { model, reduced }) {
     mouth.applyMatrix4(dragon.object.matrixWorld);
     breath.transformDirection(dragon.object.matrixWorld);
   }
+  // The point to look at: right behind the word on screen, a little nearer to the viewer so the face stays visible
+  const spot = new THREE.Vector3(), way = new THREE.Vector3(), turned = new THREE.Quaternion();
+  function sight(x, y) {
+    const px = x - W / 2, py = H / 2 - y, z = mouth.z + 0.4 * Math.hypot(px - mouth.x, py - mouth.y);
+    spot.set(px, py, 0).multiplyScalar(1 - z / camera.position.z).setZ(z);
+    way.copy(spot).sub(mouth).normalize();
+    return way.angleTo(breath); // how far the face still has to turn
+  }
   function target(reach) {
+    if (mode !== 'slot' && mouth.z < 0) return null; // behind the word: wait until the face is in front
     flat.copy(mouth).project(camera);
     const mx = (flat.x + 1) * W / 2, my = (1 - flat.y) * H / 2;
     if (mx < 0 || mx > W || my < 70 || my > innerHeight) return null;
     let best = null, low = Infinity;
     for (const el of document.querySelectorAll('[data-burn]')) {
       const b = el.getBoundingClientRect(), x = b.left + b.width / 2 - mx, y = b.top + b.height / 2 - my, far = Math.hypot(x, y);
-      if (!b.width || b.top < 70 || b.bottom > innerHeight || b.right > W || b.left < 0 || far > reach || far < 30) continue;
-      const ahead = (x * breath.x - y * breath.y) / far; // 1 straight ahead, -1 behind
-      if (mode !== 'slot' && ahead < 0.1) continue;
-      const score = far * (1.7 - ahead) + (used.indexOf(el) + 1) * 1e4;
+      if (!b.width || b.top < 70 || b.bottom > innerHeight || b.right > W || b.left < 0 || far > reach ) continue;
+      const angle = sight(b.left + b.width / 2, b.top + b.height / 2);
+      if (angle > 2.1) continue; // the neck cannot turn that far
+      // Where the mouth will be once the face has turned: leave clear space, so the flames never cover the eyes
+      const snout = rig.scale.x * dragon.object.scale.x * 0.4, room = Math.hypot(x + (breath.x - way.x) * snout, y - (breath.y - way.y) * snout);
+      if (room < (mode === 'slot' ? Math.max(75, snout * 0.7) : 36)) continue;
+      const score = far * (0.7 + angle) + (used.indexOf(el) + 1) * 1e4;
       if (score < low) { low = score; best = el; }
     }
     return best;
@@ -306,25 +318,34 @@ export function createAvatar(canvas, front, { model, reduced }) {
     if (!fire.on && fire.wait <= 0 && !gone && intro >= 1) {
       const el = target(Math.max(320, Math.min(760, W * 0.6)));
       if (el) {
-        Object.assign(fire, { on: true, el, hit: false, aim: 0.95 });
+        Object.assign(fire, { on: true, el, hit: false, firing: false, held: 0, waited: 0 });
         used.push(el);
         if (used.length > 3) used.shift();
-        flames.start(BLAST);
       } else fire.wait = 0.4;
     }
     if (!fire.on) return false;
     const b = fire.el.getBoundingClientRect(), u = flames.u;
     fire.x = b.left + b.width / 2; fire.y = b.top + b.height / 2;
-    if ((fire.aim -= dt) > 0) return false; // turn the head, draw back and load first
+    // Turn to the target, keep the eyes on it for a moment, and only then fire
+    const off = sight(fire.x, fire.y);
+    dragon.gaze(way.applyQuaternion(rig.getWorldQuaternion(turned).invert()));
+    if (!fire.firing) {
+      fire.waited += dt;
+      fire.held = off < 0.1 ? fire.held + dt : 0;
+      if (fire.waited > 3 || b.bottom < 70 || b.top > innerHeight) { fire.on = false; fire.wait = 0.8; return false; } // no clear aim, no fire
+      if (fire.held < 0.4) return false;
+      fire.firing = true;
+      flames.start(BLAST);
+    } else if (off > 0.2 || b.bottom < 0 || b.top > innerHeight) flames.stop(); // lost sight of it: hold the fire
     const live = flames.step(dt), unit = Math.max(150, Math.min(420, mode === 'slot' ? rig.scale.x * dragon.object.scale.x : rig.scale.x * 1.6));
     u.uFrom.value.copy(mouth);
-    u.uTo.value.set(fire.x - W / 2, H / 2 - fire.y, 0);
+    u.uTo.value.copy(spot);
     const far = u.uFrom.value.distanceTo(u.uTo.value);
     u.uVia.value.copy(mouth).addScaledVector(breath, far * 0.45);
     u.uSpread.value.set(Math.min(b.width * 0.5, 190), Math.min(b.height * 0.4, 46));
     u.uUnit.value = unit;
     u.uRatio.value = renderer.getPixelRatio();
-    if (!fire.hit && u.uTime.value > 0.5) { fire.hit = true; burn(fire.el); }
+    if (!fire.hit && u.uTime.value > 0.5 && u.uEnd.value > 0.3) { fire.hit = true; burn(fire.el); }
     if (!live) { fire.on = false; fire.wait = 3.6 + Math.random() * 2.4; }
     return live;
   }
@@ -389,11 +410,12 @@ export function createAvatar(canvas, front, { model, reduced }) {
       rig.position.set(p.x - W / 2, H / 2 - p.y, 0);
       rig.scale.setScalar(coil ? coil.track.scale : p.size);
       if (coil) { rig.rotation.set(0, 0, 0); yaw = null; } else rig.rotation.set(pitch, yaw, 0);
-      dragon?.brace(!fire.on ? null : fire.aim > 0 ? 'ready' : flames.u.uTime.value < BLAST ? 'fire' : null);
+      dragon?.brace(!fire.on ? null : !fire.firing ? 'ready' : flames.on ? 'fire' : null);
+      if (!fire.on || (fire.firing && !flames.on)) dragon?.gaze(null);
       if (coil) dragon.coil(reduced ? 0 : dt, coil.track);
       else if (dragon) {
-        const room = W / p.size, turned = Math.cos(yaw); // less room beside it = a tighter curl
-        dragon.update(reduced ? 0 : dt, reduced ? { bend: curl(room), focus: p.focus } : { x: (fire.on ? glance(fire.x - eye.x) : pointer.x) * turned, y: fire.on ? glance(fire.y - eye.y) : pointer.y, bend: curl(room), focus: p.focus });
+        const room = W / p.size, side = Math.cos(yaw); // less room beside it = a tighter curl
+        dragon.update(reduced ? 0 : dt, reduced ? { bend: curl(room), focus: p.focus } : { x: (fire.on ? glance(fire.x - eye.x) : pointer.x) * side, y: fire.on ? glance(fire.y - eye.y) : pointer.y, bend: curl(room), focus: p.focus });
       }
       fade.uBase.value = H / 2 - p.y - p.size / 2;
       fade.uSize.value = p.size;

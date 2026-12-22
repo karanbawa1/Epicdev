@@ -59,6 +59,8 @@ export function createFire() {
   return {
     scene, u,
     start(seconds) { u.uTime.value = 0; u.uEnd.value = seconds; },
+    stop() { u.uEnd.value = Math.min(u.uEnd.value, u.uTime.value); }, // puffs already in the air fade out
+    get on() { return u.uTime.value < u.uEnd.value; },
     // false once the last puff has gone
     step(dt) { u.uTime.value += dt; return u.uTime.value < u.uEnd.value + LIFE; },
     dispose() { geometry.dispose(); material.dispose(); },
