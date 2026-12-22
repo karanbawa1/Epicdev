@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 // Bends the dragon along its spine (added to the model by scripts/rig-dragon.mjs).
-// The head leads with its sculpted neck, then the body flies behind it as a wave that travels to the tail.
-const NECK = [0.3, 0.85]; // where the sculpted neck hands over to the flying body, along the spine
+// The head steers and the rest follows it: one smooth curve that starts at the back of the skull,
+// small in the neck and wider down the body, travelling to the tail.
+const SKULL = 0.22; // the spine inside the skull, which never bends
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2); // the head's right-hand axis, for nodding
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -72,32 +73,46 @@ export function rigDragon(source) {
       const pass = 1 - Math.exp(-dt * 26);
       for (let i = count - 1; i > 0; i--) turn[i] += (turn[i - 1] - turn[i]) * pass;
 
+      // Climbs and dives lead; the slower sideways sweep keeps the loops from looking like a corkscrew
+      const size = bend * (1 - 0.6 * focus);
+      const climb = (u) => size * (0.88 * Math.cos(2.4 * u - phase) + 0.12 * Math.sin(1.3 * u - phase * 0.55));
+      // The body trails away into the distance, more so on narrow screens
+      const trail = -(0.75 + (bend - 1.25) * 1.3) * (1 - focus);
+      const sweep = (u) => size * 0.8 * Math.sin(1.7 * u - phase * 0.7 + 0.4);
+      look.setFromAxisAngle(UP, lookX * 0.6 + sweep(0) * 0.16)
+        .multiply(nod.setFromAxisAngle(SIDE, lookY * 0.35 + climb(0) * 0.2));
+
       const pos = points[0].set(0, 0, 0);
+      let yaw0 = 0, pitch0 = 0;
       box.makeEmpty();
       for (let i = 0; i < count; i++) {
-        const u = i * step, w = smooth(NECK[0], NECK[1], u), hold = 1 - smooth(0.1, 1.1, u);
-        look.setFromAxisAngle(UP, lookX * 0.6 * hold).multiply(nod.setFromAxisAngle(SIDE, (lookY * 0.35 + Math.sin(phase * 0.8) * 0.05) * hold));
-        dirs[i].copy(rest[i].dir).applyQuaternion(look);
-        if (w > 0) {
+        const u = i * step;
+        if (u <= SKULL) {
+          dirs[i].copy(rest[i].dir).applyQuaternion(look);
+          yaw0 = Math.atan2(dirs[i].z, -dirs[i].x);
+          pitch0 = Math.asin(dirs[i].y);
+        } else {
+          const w = smooth(SKULL - 0.1, 1.35, u), grow = 0.45 + 0.55 * smooth(0.2, 1.9, u);
           let wave = 0;
-          for (const r of ripples) wave += Math.exp(-(((u - r) / 0.32) ** 2)) * 0.9;
-          // Close-ups (focus) keep the body low, so it stays off the text above
-          const grow = bend * (1 + 0.12 * (u / spine.length));
-          const yaw = grow * (1 - 0.55 * focus) * Math.sin(2.5 * u - phase) + turn[i] * 0.45;
-          const pitch = grow * (0.8 - 0.5 * focus) * Math.cos(2.5 * u - phase) + wave * (1 - 0.75 * focus);
-          fly.set(-Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch) + 0.06 - 0.4 * focus, Math.sin(yaw) * Math.cos(pitch));
-          dirs[i].lerp(fly, w).normalize();
+          for (const r of ripples) wave += Math.exp(-(((u - r) / 0.45) ** 2)) * 0.6 * (1 - 0.75 * focus);
+          // The neck drops away below the head, then levels out
+          const drop = -(0.55 + 0.35 * focus) * Math.exp(-(((u - 0.8) / 0.42) ** 2)) - 0.35 * focus;
+          const yaw = yaw0 * (1 - w) + w * (trail + grow * sweep(u) + turn[i] * 0.45);
+          const pitch = pitch0 * (1 - w) + w * (grow * climb(u) + wave) + drop * smooth(SKULL, 0.7, u);
+          dirs[i].set(-Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
         }
         if (i) points[i].copy(points[i - 1]).addScaledVector(dirs[i - 1], step / 2).addScaledVector(dirs[i], step / 2);
         box.expandByPoint(points[i]);
+        if (u <= SKULL) box.expandByPoint(aim.copy(pos).addScaledVector(dirs[i], -0.4).setY(pos.y)); // the snout
 
         // Carry the back along the curve without twisting, easing it upright so the spikes stay on top
-        const back = i ? backs[i].copy(backs[i - 1]).addScaledVector(UP, w * step * 2.2) : backs[0].copy(rest[0].back).applyQuaternion(look);
+        const back = u <= SKULL ? backs[i].copy(rest[i].back).applyQuaternion(look)
+          : backs[i].copy(backs[i - 1]).addScaledVector(UP, smooth(SKULL, 1, u) * step * 2.2);
         back.addScaledVector(dirs[i], -back.dot(dirs[i])).normalize();
       }
 
       // The whole body needs a wider view than the head alone
-      object.scale.setScalar(0.8 + 0.2 * focus);
+      object.scale.setScalar((0.76 - 0.3 * Math.max(0, bend - 1.25)) * (1 - focus) + focus);
       box.getCenter(aim).negate();
       aim.lerp(fly.set(0.08, 0.27, 0.1).sub(pos), focus);
       if (!placed || !dt) { offset.copy(aim); placed = true; } else offset.lerp(aim, 1 - Math.exp(-dt * 1.8));
