@@ -11,9 +11,9 @@ export const site = {
   title: 'EPICDEV | Web design, development and SEO studio',
   description:
     'EPICDEV is an independent studio that designs and builds websites, web apps and search-ready digital products for growing businesses.',
-  founder: 'Karan',
+  founder: 'Shobat',
   founderBio: '', // one or two sentences in your own voice
-  founderPhoto: '', // e.g. "/karan.jpg" (put the file in /public). Empty = a placeholder
+  founderPhoto: '', // e.g. "/shobat.jpg" (put the file in /public). Empty = a placeholder
   email: '',
   phone: '', // shown as typed, e.g. "+91 98765 43210"
   socials: { LinkedIn: '', Instagram: '', GitHub: '' },

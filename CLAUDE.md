@@ -1,6 +1,6 @@
 # EPICDEV website
 
-Marketing site for EPICDEV, an independent digital studio founded by Karan. Next.js (App Router), plain JavaScript, plain CSS, Three.js. No Tailwind, no TypeScript, no UI library.
+Marketing site for EPICDEV, an independent digital studio founded by Shobat. Next.js (App Router), plain JavaScript, plain CSS, Three.js. No Tailwind, no TypeScript, no UI library.
 
 ## Commands
 
