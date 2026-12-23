@@ -10,7 +10,7 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;min-width:0}
-html{background:var(--bg);scroll-behavior:smooth;scroll-padding-top:88px;-webkit-text-size-adjust:100%}
+html{background:var(--bg);scroll-behavior:smooth;scroll-padding-top:68px;-webkit-text-size-adjust:100%}
 body{margin:0;color:var(--text);font:400 17px/1.6 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,h3,h4,p,ul,ol,dl,dd,fieldset{margin:0;padding:0;border:0}
 ul,ol{list-style:none}
@@ -65,15 +65,16 @@ main,footer{position:relative;z-index:1}
 .textlink{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:500;border-bottom:1px solid var(--edge);transition:border-color .2s}.textlink:hover{border-color:var(--blue)}
 
 /* header */
-.head{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px var(--gut);background:linear-gradient(var(--bg) 55%,transparent)}
+.head{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:6px clamp(16px,2vw,28px);background:linear-gradient(var(--bg) 55%,transparent)}
 .logo{display:flex;align-items:center;gap:10px;min-height:44px;font:800 20px Archivo,sans-serif;font-stretch:112%;letter-spacing:.01em}
 .logo i{width:10px;height:10px;background:var(--blue)}
 .head nav{display:flex;gap:clamp(20px,2.6vw,40px);font-size:15px}
-.head nav a{color:var(--ash);padding:10px 0;transition:color .2s}.head nav a:hover{color:var(--text)}
+.head .btn.small{min-height:44px}
+.head nav a{color:var(--ash);padding:11px 0;transition:color .2s}.head nav a:hover{color:var(--text)}
 .head nav .menu-cta,.menu-btn{display:none}
 
 /* hero */
-.hero{position:relative;min-height:max(660px,100svh);display:flex;flex-direction:column;padding:96px var(--gut) 32px}
+.hero{position:relative;min-height:max(660px,100svh);display:flex;flex-direction:column;padding:78px var(--gut) 32px}
 h1{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:14px 0 clamp(20px,4vh,48px);font-weight:800;font-stretch:88%;font-size:clamp(56px,min(11.4vw,21svh),184px);line-height:.9;letter-spacing:-.045em;pointer-events:none}
 .line{display:block;overflow:hidden;padding:.04em .06em .14em 0;margin-bottom:-.14em}
 .line>span{display:block;animation:up .8s var(--ease) backwards}.right{text-align:right}.right>span{animation-delay:.12s}
