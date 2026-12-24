@@ -20,7 +20,7 @@ export const site = {
   socials: { LinkedIn: '', Instagram: '', GitHub: '' },
   // Google Apps Script address that saves enquiries to a Google Sheet, see README.md.
   // Looks like "https://script.google.com/macros/s/.../exec"
-  formEndpoint: '',
+  formEndpoint: 'https://script.google.com/macros/s/AKfycbx6YcGKE1pQnbFL2uMqi3d_M-JuYyJ_mm6AhPd3Ats8X3zQR49DwQ6F2Vwb7sXnEHQx/exec',
   // The 3D character, in /public/models. Empty = a contour-line head
   avatarModel: '/models/dragon.glb',
 };

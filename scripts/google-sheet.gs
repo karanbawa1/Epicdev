@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 // Saves enquiries from the website form into this Google Sheet.
 // It runs in Google Apps Script, not on the website. Setup steps are in README.md.
 
