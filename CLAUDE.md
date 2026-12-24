@@ -49,7 +49,7 @@ Coils: where no `data-avatar` element is in view, the dragon appears around a wo
 
 - Near-black `#0A0A0B`, text `#F4F4F5`, silver `#C8CCD4`, body grey `#9A9AA3`, one accent `#4D7CFF`. The dragon uses the same colours: near-black scales, silver edges, blue gems (`TINT` in `components/avatarScene.js`).
 - Archivo for headlines (condensed, weight 800), Playfair italic for one accent phrase per headline, Inter for body, JetBrains Mono for small labels. Fonts are self-hosted in `public/fonts`.
-- Square corners on images, pill buttons, thin rules in place of cards. No gradients, glass effects or glows.
+- Square corners on images, pill buttons, thin rules in place of cards. The enquiry form is the exception: one bordered sheet with a clear line around every box. No gradients, glass effects or glows.
 - Touch targets at least 44px. Text contrast at least 4.5:1. Keep visible focus and reduced-motion support.
 
 ## Content rules
