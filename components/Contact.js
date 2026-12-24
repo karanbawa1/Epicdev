@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { services, site } from '../content/site';
 import { Arrow, Bar, Fill, Instagram, has } from './ui';
 
@@ -17,6 +17,19 @@ export default function Contact() {
     addEventListener('epicdev:service', pick);
     return () => removeEventListener('epicdev:service', pick);
   }, []);
+  // Sent: show the thank-you panel and call the dragon to it (components/avatarScene.js)
+  const panel = useRef(null), form = useRef(null);
+  useEffect(() => {
+    if (state !== 'sent') return;
+    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, narrow = matchMedia('(max-width:860px)').matches;
+    panel.current.focus({ preventScroll: true });
+    panel.current.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: narrow ? 'end' : 'center' });
+    dispatchEvent(new CustomEvent('epicdev:sent', { detail: panel.current.querySelector('[data-keep]') }));
+  }, [state]);
+  function again() {
+    setState('idle');
+    requestAnimationFrame(() => form.current.elements.name.focus());
+  }
   const toggle = (n) => setPicked((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]));
 
   function typed({ target: { name, value } }) {
@@ -53,7 +66,6 @@ export default function Contact() {
   }
 
   const note = {
-    sent: 'Thanks, your enquiry has been sent. We’ll reply by email.',
     failed: `That didn’t send. Please try again${site.email ? `, or email ${site.email}` : ''}.`,
     unset: 'Nothing was sent: this form isn’t connected to an inbox yet.',
   }[state];
@@ -73,7 +85,15 @@ export default function Contact() {
           {site.socials.Instagram && <a className="btn ghost insta" href={site.socials.Instagram} target="_blank" rel="noopener"><Instagram /> Follow on Instagram</a>}
           <div className="contact-art" aria-hidden="true"><div data-avatar="-48" data-tilt="3" data-cut="0.34" data-focus="1" /></div>
         </div>
-        <form onSubmit={submit} onInput={typed} noValidate>
+        <form ref={form} className={state === 'sent' ? 'is-sent' : undefined} onSubmit={submit} onInput={typed} noValidate>
+          {state === 'sent' && (
+            <div className="sent" ref={panel} tabIndex={-1} role="group" aria-labelledby="sent-note">
+              <span className="sent-word"><span data-coil data-burn data-keep>Sent</span></span>
+              <p id="sent-note">Thanks, your enquiry has been sent. We’ll reply by email.</p>
+              <button type="button" className="btn ghost" onClick={again}>Send another</button>
+            </div>
+          )}
+          <div className="sheet" inert={state === 'sent'}>
           <div className="form-head"><span>Project enquiry</span><span>{count} of {total} filled in</span><i style={{ transform: `scaleX(${count / total})` }} /></div>
           <div className="two">
             <div className="field" data-done={done.name || undefined}><label htmlFor="f-name">Your name</label><input {...field('name')} type="text" autoComplete="name" />{error('name')}</div>
@@ -90,6 +110,7 @@ export default function Contact() {
           <div className="form-foot">
             <p className={`note ${state}`} role="status">{note}</p>
             <button type="submit" className="btn" data-burn disabled={state === 'sending'}>{state === 'sending' ? 'Sending' : 'Send enquiry'} <Arrow /></button>
+          </div>
           </div>
         </form>
       </div>

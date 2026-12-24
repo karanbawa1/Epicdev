@@ -249,6 +249,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
   let mode = null, gone = 0; // mode: 'slot', one of the coils, or null
 
   function choose(p, dt) {
+    if (mode?.el && !mode.el.isConnected) { mode = null; gone = 1; }
     const slot = p && p.y > -p.size * 0.3 && p.y < H + p.size * 0.25;
     let want = slot ? 'slot' : null;
     if (!slot && dragon) {
@@ -288,6 +289,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
     if (mx < 0 || mx > W || my < 70 || my > innerHeight) return null;
     let best = null, low = Infinity;
     for (const el of document.querySelectorAll('[data-burn]')) {
+      if (el.closest('[inert],[data-keep]')) continue;
       const b = el.getBoundingClientRect(), x = b.left + b.width / 2 - mx, y = b.top + b.height / 2 - my, far = Math.hypot(x, y);
       if (!b.width || b.top < 70 || b.bottom > innerHeight || b.right > W || b.left < 0 || far > reach ) continue;
       const angle = sight(b.left + b.width / 2, b.top + b.height / 2);
@@ -306,6 +308,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
     clearTimeout(lit.get(el));
     ash.stop(el);
     el.dataset.lit = '';
+    if (el.matches('[data-keep]')) { ash.sparks(el, wind); dragon.ripple(); return; } // stays blue
     lit.set(el, setTimeout(() => {
       ash.start(el, wind);
       delete el.dataset.lit;
@@ -313,8 +316,27 @@ export function createAvatar(canvas, front, { model, reduced }) {
       lit.set(el, setTimeout(() => { ash.stop(el); lit.delete(el); }, ash.seconds * 1000));
     }, 4200));
   }
+  // An enquiry was sent: the dragon turns to the "Sent" word and lights it. It gives up if it has no clear view
+  const onSent = (e) => {
+    if (reduced || !dragon) return;
+    measureCoils();
+    dragon.ripple();
+    Object.assign(fire, { call: e.detail, called: 0 });
+    if (fire.on && fire.firing) flames.stop(); else fire.on = false;
+    queue();
+  };
+  function answer(dt) {
+    const el = fire.call, b = el.getBoundingClientRect();
+    fire.called += dt;
+    if (!el.isConnected || fire.called > 5) { fire.call = null; return; }
+    // Let the page settle first, and only fire with the face and the word both on screen
+    if (fire.called < 0.7 || gone || intro < 1 || mode !== 'slot' || eye.x < 0 || eye.x > W || eye.y < 40 || eye.y > innerHeight || b.top < 60 || b.bottom > innerHeight) return;
+    fire.call = null;
+    Object.assign(fire, { on: true, el, hit: false, firing: false, held: 0, waited: 0 });
+  }
   function breathe(dt) {
     fire.wait -= dt;
+    if (fire.call) { if (!fire.on) answer(dt); fire.wait = Math.max(fire.wait, 0.5); }
     if (!fire.on && fire.wait <= 0 && !gone && intro >= 1) {
       const el = target(Math.max(320, Math.min(760, W * 0.6)));
       if (el) {
@@ -464,6 +486,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
   ro.observe(document.body);
   ro.observe(canvas);
   addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('epicdev:sent', onSent);
   addEventListener('pointerdown', onTap, { passive: true });
   addEventListener('pointermove', onMove, { passive: true });
   document.addEventListener('visibilitychange', queue);
@@ -475,6 +498,7 @@ export function createAvatar(canvas, front, { model, reduced }) {
     cancelAnimationFrame(raf);
     ro.disconnect();
     removeEventListener('scroll', onScroll);
+    removeEventListener('epicdev:sent', onSent);
     removeEventListener('pointerdown', onTap);
     removeEventListener('pointermove', onMove);
     document.removeEventListener('visibilitychange', queue);

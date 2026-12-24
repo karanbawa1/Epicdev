@@ -36,6 +36,8 @@ One fixed canvas sits behind the page. The dragon moves between elements marked 
 
 Fire: every few seconds the dragon breathes blue fire (`components/dragonFire.js`) at a nearby element marked `data-burn`, which turns blue for about 4 seconds (`data-lit`), then crumbles into ash (`data-ash`, `components/dragonAsh.js`) with the original colour underneath. It first turns its face to the target (`gaze`), holds it, and fires only while it is within a few degrees; it draws back before firing and the flames push it back (`brace`, both in `dragonRig.js`). A tap on empty space calls for fire sooner.
 
+After an enquiry is sent, `components/Contact.js` sends `epicdev:sent` with the "Sent" word (`data-keep`), and the dragon fires at it once. A `data-keep` word stays blue and sheds sparks, and is never a normal target. Without the dragon the word turns blue by itself in CSS.
+
 Coils: where no `data-avatar` element is in view, the dragon appears around a word or button marked `data-coil` and slides around it. The body behind the text is drawn on `.stage`, the part in front on `.stage-front`, which sits above the text. It dissolves when it changes place. The body crosses in front only in the spaces between letters (or near the ends of a button), so coil words are set in spaced Archivo capitals in place of Playfair. Use `data-coil` on single words or buttons only, one line each.
 
 ## Scroll and animation

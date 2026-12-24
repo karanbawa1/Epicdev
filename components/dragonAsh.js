@@ -47,6 +47,16 @@ function inkSpots(el, box, filled, want) {
 export function createAsh() {
   buildMask();
   const flakes = [];
+  function shed(el, box, filled, wind, seconds) {
+    const size = Math.max(1.3, Math.min(3.4, box.height / 34));
+    for (const [x, y] of inkSpots(el, box, filled, Math.round(Math.min(240, 70 + (box.width * box.height) / 170)))) {
+      flakes.push({
+        el, x, y, dx: 0, dy: 0, vx: wind * (6 + Math.random() * 14), vy: -4 - Math.random() * 10, wind,
+        wait: seconds * Math.min(0.95, (y / box.height) * 0.4 + Math.random() * 0.55), age: 0, life: 1.2 + Math.random() * 1.3,
+        size: size * (0.6 + Math.random() * 0.9), turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 9, sway: Math.random() * 6.3,
+      });
+    }
+  }
   return {
     seconds: CRUMBLE,
     // wind: 1 blows right, -1 left (away from the dragon)
@@ -57,15 +67,10 @@ export function createAsh() {
         el.dataset.ash = el.textContent.trim();
         el.style.setProperty('--ash-h', `${tall}px`);
       }
-      const size = Math.max(1.3, Math.min(3.4, box.height / 34));
-      for (const [x, y] of inkSpots(el, box, filled, Math.round(Math.min(240, 70 + (box.width * box.height) / 170)))) {
-        flakes.push({
-          el, x, y, dx: 0, dy: 0, vx: wind * (6 + Math.random() * 14), vy: -4 - Math.random() * 10, wind,
-          wait: CRUMBLE * Math.min(0.95, (y / box.height) * 0.4 + Math.random() * 0.55), age: 0, life: 1.2 + Math.random() * 1.3,
-          size: size * (0.6 + Math.random() * 0.9), turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 9, sway: Math.random() * 6.3,
-        });
-      }
+      shed(el, box, filled, wind, CRUMBLE);
     },
+    // Sparks only: the text stays as it is
+    sparks(el, wind) { shed(el, el.getBoundingClientRect(), false, wind, 1.6); },
     stop(el) { delete el.dataset.ash; el.style.removeProperty('--ash-h'); },
     get busy() { return flakes.length > 0; },
     // Light flakes in air: they soon move with the wind, rise a little, flutter, then thin out
