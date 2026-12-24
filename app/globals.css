@@ -184,6 +184,7 @@ dl{margin-bottom:28px;border-bottom:1px solid var(--line)}dl>div{padding:14px 0;
 .contact-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(40px,6vw,96px)}
 .contact h2{font-size:clamp(60px,9vw,150px);margin-bottom:28px}.contact h2 em{color:var(--blue)}
 .contact-side p{max-width:360px;margin-bottom:14px}.contact-side a:hover{color:var(--blue)}.reach a{font:600 24px Archivo,sans-serif;color:var(--text);overflow-wrap:anywhere}
+.insta{margin-top:14px}
 .contact-art{position:relative;height:clamp(340px,36vw,520px);margin-top:48px}.contact-art>div{position:absolute;inset:0 0 auto;height:155%}
 form{display:flex;flex-direction:column;gap:32px;align-items:flex-start}form>*{width:100%}form .btn{width:auto}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:28px}

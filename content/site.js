@@ -16,8 +16,10 @@ export const site = {
   founderPhoto: '', // e.g. "/shobat.jpg" (put the file in /public). Empty = a placeholder
   email: '',
   phone: '', // shown as typed, e.g. "+91 98765 43210"
+  // Full addresses, e.g. "https://www.instagram.com/yourname". Instagram also shows as a button in Contact
   socials: { LinkedIn: '', Instagram: '', GitHub: '' },
-  // Form service address, e.g. Formspree: "https://formspree.io/f/xxxxxxx"
+  // Google Apps Script address that saves enquiries to a Google Sheet, see README.md.
+  // Looks like "https://script.google.com/macros/s/.../exec"
   formEndpoint: '',
   // The 3D character, in /public/models. Empty = a contour-line head
   avatarModel: '/models/dragon.glb',

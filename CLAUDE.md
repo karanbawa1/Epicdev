@@ -16,7 +16,7 @@ The page was rendered and tested outside Next.js. `npm run build` has not been r
 Next, in this order:
 1. Install, build, and check the homepage on desktop and phone sizes.
 2. Fill the blanks in `content/site.js` (ask the owner, see below).
-3. Connect the form (`formEndpoint`).
+3. Connect the form: it saves to a Google Sheet through `scripts/google-sheet.gs` (steps in README.md). The owner deploys it and gives the address for `formEndpoint`. There is no other backend.
 4. JAVION case study page at `/work/javion`, linked from the Work section.
 5. Deploy.
 

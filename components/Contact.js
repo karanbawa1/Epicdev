@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { services, site } from '../content/site';
-import { Arrow, Bar, Fill, has } from './ui';
+import { Arrow, Bar, Fill, Instagram, has } from './ui';
 
 export default function Contact() {
   const [picked, setPicked] = useState([]);
@@ -32,10 +32,10 @@ export default function Contact() {
     try {
       const res = await fetch(site.formEndpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        // Sent as plain text on purpose: Google Apps Script cannot answer the check browsers make before sending JSON
         body: JSON.stringify({ ...data, services: picked.join(', ') }),
       });
-      if (!res.ok) throw new Error(res.status);
+      if (!(await res.json()).ok) throw new Error('Not saved');
       form.reset(); setPicked([]); setState('sent');
     } catch { setState('failed'); }
   }
@@ -57,6 +57,7 @@ export default function Contact() {
           <p>Tell us what you’re building. {site.founder} will reply to you directly.</p>
           {has(site.email) && <p className="reach">{site.email ? <a href={`mailto:${site.email}`}>{site.email}</a> : <Fill label="email" />}</p>}
           {has(site.phone) && <p>{site.phone ? <a href={`tel:${site.phone.replace(/[^+\d]/g, '')}`}>{site.phone}</a> : <Fill label="phone or WhatsApp" />}</p>}
+          {site.socials.Instagram && <a className="btn ghost insta" href={site.socials.Instagram} target="_blank" rel="noopener"><Instagram /> Follow on Instagram</a>}
           <div className="contact-art" aria-hidden="true"><div data-avatar="-48" data-tilt="3" data-cut="0.34" data-focus="1" /></div>
         </div>
         <form onSubmit={submit} noValidate>
